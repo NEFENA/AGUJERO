@@ -1,0 +1,1564 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>City Hole 3D - Devora la Ciudad</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #87CEEB;
+            font-family: 'Fredoka', sans-serif;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Estilo de texto con borde estilo juego arcade */
+        .text-stroke {
+            text-shadow: 
+                -2px -2px 0 #1e293b,  
+                 2px -2px 0 #1e293b,
+                -2px  2px 0 #1e293b,
+                 2px  2px 0 #1e293b,
+                 0px  4px 6px rgba(0,0,0,0.3);
+        }
+        .text-stroke-sm {
+            text-shadow: 
+                -1.5px -1.5px 0 #1e293b,  
+                 1.5px -1.5px 0 #1e293b,
+                -1.5px  1.5px 0 #1e293b,
+                 1.5px  1.5px 0 #1e293b;
+        }
+        /* Joystick visual inspirado en la referencia */
+        #joystick-zone {
+            position: absolute;
+            inset: 0;
+            z-index: 15;
+            pointer-events: auto;
+        }
+        #joystick-base {
+            position: absolute;
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: 3px solid rgba(255, 255, 255, 0.75);
+            background: radial-gradient(circle, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.2) 100%);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+            transition: opacity 0.15s ease;
+        }
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #ffffff 0%, #e2e8f0 70%, #cbd5e1 100%);
+            border: 2px solid rgba(148, 163, 184, 0.6);
+            transform: translate(-50%, -50%);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.35), inset 0 2px 4px rgba(255,255,255,0.9);
+        }
+        /* Etiqueta flotante del agujero negro (Barra + Tamaño X) */
+        #hole-hud {
+            position: absolute;
+            transform: translate(-50%, 0);
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: opacity 0.2s;
+        }
+        .progress-pill {
+            width: 116px;
+            height: 18px;
+            background: rgba(15, 23, 42, 0.65);
+            border: 2.5px solid #1e293b;
+            border-radius: 9999px;
+            overflow: hidden;
+            padding: 1.5px;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+        }
+        #hole-progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 50%, #fde047 100%);
+            border-radius: 9999px;
+            transition: width 0.15s ease-out;
+        }
+        /* Puntos flotantes al comer */
+        .floating-score {
+            position: absolute;
+            pointer-events: none;
+            font-weight: 700;
+            color: #fde047;
+            font-size: 1.25rem;
+            z-index: 12;
+            animation: floatUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes floatUp {
+            0% {
+                opacity: 1;
+                transform: translate(-50%, 0) scale(0.7);
+            }
+            40% {
+                transform: translate(-50%, -25px) scale(1.15);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(-50%, -55px) scale(0.95);
+            }
+        }
+        /* Botones 3D estilo móvil */
+        .btn-arcade {
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .btn-arcade:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #1e293b !important;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Canvas 3D de Three.js -->
+    <canvas id="three-canvas"></canvas>
+
+    <!-- HUD Flotante debajo del agujero negro -->
+    <div id="hole-hud" style="left: 50%; top: 58%; opacity: 0;">
+        <div class="progress-pill">
+            <div id="hole-progress-fill"></div>
+        </div>
+        <div id="hole-size-label" class="text-white font-bold text-lg tracking-wide text-stroke-sm mt-0.5">
+            Tamaño 1
+        </div>
+    </div>
+
+    <!-- Contenedor para textos flotantes (+1, +5, ¡SUBES DE NIVEL!) -->
+    <div id="floating-texts" class="absolute inset-0 pointer-events-none overflow-hidden z-12"></div>
+
+    <!-- Zona táctil para el Joystick Virtual -->
+    <div id="joystick-zone">
+        <div id="joystick-base" style="left: 50%; top: 76%; opacity: 0.85;">
+            <div id="joystick-knob"></div>
+        </div>
+    </div>
+
+    <!-- HUD Superior (Temporizador circular, Contador de objetos y Botones) -->
+    <div id="top-hud" class="absolute top-0 left-0 right-0 p-3 sm:p-5 flex items-start justify-between pointer-events-none z-20">
+        <!-- Reloj circular estilo imagen de referencia -->
+        <div class="relative flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-blue-600 border-4 border-slate-800 shadow-lg">
+            <svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="42" fill="#1e3a8a" />
+                <circle id="timer-ring" cx="50" cy="50" r="38" fill="none" stroke="#facc15" stroke-width="10"
+                        stroke-dasharray="238.76" stroke-dashoffset="0" stroke-linecap="round" />
+            </svg>
+            <span id="timer-text" class="relative z-10 text-white font-bold text-base sm:text-xl text-stroke-sm">02:00</span>
+        </div>
+
+        <!-- Marcador Central (Objetos comidos / Total y Puntos) -->
+        <div class="flex flex-col items-center mt-1">
+            <div class="bg-slate-900/45 backdrop-blur-sm px-4 py-1.5 rounded-full border-2 border-white/40 shadow-md flex items-center gap-2">
+                <span class="text-yellow-300 text-lg sm:text-xl">🕳️</span>
+                <span id="objects-counter" class="text-white font-bold text-xl sm:text-2xl text-stroke-sm">0 / 260</span>
+            </div>
+            <div class="mt-1 text-white/95 font-semibold text-sm sm:text-base text-stroke-sm">
+                Puntos: <span id="score-counter" class="text-yellow-300">0</span>
+            </div>
+        </div>
+
+        <!-- Controles superiores derechos (Sonido y Pausa) -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-mute" title="Silenciar / Activar sonido" class="btn-arcade w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white border-3 border-slate-800 shadow-[0_5px_0_#1e293b] flex items-center justify-center text-slate-800 text-xl cursor-pointer">
+                🔊
+            </button>
+            <button id="btn-pause" title="Pausar juego" class="btn-arcade w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-400 border-3 border-slate-800 shadow-[0_5px_0_#1e293b] flex items-center justify-center text-slate-900 font-bold text-lg cursor-pointer">
+                ❚❚
+            </button>
+        </div>
+    </div>
+
+    <!-- Pantalla de Inicio -->
+    <div id="start-screen" class="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white/95 rounded-3xl border-4 border-slate-800 shadow-2xl max-w-md w-full p-6 sm:p-8 text-center">
+            <div class="inline-block bg-sky-100 text-sky-700 font-bold px-4 py-1 rounded-full text-sm mb-2 border border-sky-300">
+                CIUDAD LOW-POLY 3D
+            </div>
+            <h1 class="text-4xl sm:text-5xl font-bold text-amber-400 text-stroke mb-2 tracking-tight">
+                CITY HOLE 3D
+            </h1>
+            <p class="text-slate-600 text-sm sm:text-base mb-5 leading-relaxed">
+                Desliza el dedo (o ratón / teclas) para mover el agujero negro por la ciudad. ¡Traga todo lo que quepa dentro excepto las calles y el suelo!
+            </p>
+
+            <!-- Selector de color del borde del agujero -->
+            <div class="mb-6">
+                <p class="text-slate-700 font-bold text-sm uppercase tracking-wider mb-2.5">Color de tu agujero</p>
+                <div class="flex justify-center gap-3" id="color-selector">
+                    <button data-color="#3b82f6" data-emissive="#1d4ed8" class="color-btn w-11 h-11 rounded-full bg-blue-500 border-4 border-slate-900 scale-110 shadow-md transition-transform cursor-pointer" aria-label="Azul"></button>
+                    <button data-color="#ef4444" data-emissive="#b91c1c" class="color-btn w-11 h-11 rounded-full bg-red-500 border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Rojo"></button>
+                    <button data-color="#22c55e" data-emissive="#15803d" class="color-btn w-11 h-11 rounded-full bg-green-500 border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Verde"></button>
+                    <button data-color="#a855f7" data-emissive="#7e22ce" class="color-btn w-11 h-11 rounded-full bg-purple-500 border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Morado"></button>
+                    <button data-color="#f97316" data-emissive="#c2410c" class="color-btn w-11 h-11 rounded-full bg-orange-500 border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Naranja"></button>
+                </div>
+            </div>
+
+            <button id="btn-start" class="btn-arcade w-full py-4 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-500 border-4 border-slate-800 shadow-[0_6px_0_#1e293b] text-white font-bold text-2xl tracking-wide text-stroke-sm cursor-pointer">
+                ¡JUGAR AHORA!
+            </button>
+        </div>
+    </div>
+
+    <!-- Pantalla de Pausa -->
+    <div id="pause-screen" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl border-4 border-slate-800 shadow-2xl max-w-sm w-full p-6 text-center">
+            <h2 class="text-3xl font-bold text-amber-400 text-stroke mb-4">JUEGO EN PAUSA</h2>
+            <div class="flex flex-col gap-3">
+                <button id="btn-resume" class="btn-arcade w-full py-3.5 rounded-2xl bg-emerald-500 border-3 border-slate-800 shadow-[0_5px_0_#1e293b] text-white font-bold text-xl text-stroke-sm cursor-pointer">
+                    CONTINUAR
+                </button>
+                <button id="btn-restart-pause" class="btn-arcade w-full py-3.5 rounded-2xl bg-amber-400 border-3 border-slate-800 shadow-[0_5px_0_#1e293b] text-slate-900 font-bold text-xl cursor-pointer">
+                    REINICIAR CIUDAD
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pantalla de Resultados / Fin del tiempo -->
+    <div id="gameover-screen" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl border-4 border-slate-800 shadow-2xl max-w-md w-full p-6 sm:p-8 text-center">
+            <div id="gameover-badge" class="inline-block bg-amber-100 text-amber-800 font-bold px-4 py-1 rounded-full text-sm mb-2 border border-amber-300">
+                ¡TIEMPO AGOTADO!
+            </div>
+            <h2 class="text-3xl sm:text-4xl font-bold text-sky-400 text-stroke mb-5">
+                ¡GRAN PARTIDA!
+            </h2>
+
+            <div class="grid grid-cols-3 gap-2.5 mb-6">
+                <div class="bg-slate-100 rounded-2xl p-3 border-2 border-slate-200">
+                    <div class="text-xs font-bold text-slate-500 uppercase">Puntos</div>
+                    <div id="final-score" class="text-2xl font-bold text-slate-800 mt-0.5">0</div>
+                </div>
+                <div class="bg-slate-100 rounded-2xl p-3 border-2 border-slate-200">
+                    <div class="text-xs font-bold text-slate-500 uppercase">Tamaño Máx</div>
+                    <div id="final-size" class="text-2xl font-bold text-amber-500 mt-0.5">1</div>
+                </div>
+                <div class="bg-slate-100 rounded-2xl p-3 border-2 border-slate-200">
+                    <div class="text-xs font-bold text-slate-500 uppercase">Comidos</div>
+                    <div id="final-eaten" class="text-xl sm:text-2xl font-bold text-emerald-600 mt-0.5">0%</div>
+                </div>
+            </div>
+
+            <button id="btn-play-again" class="btn-arcade w-full py-4 rounded-2xl bg-gradient-to-b from-sky-400 to-blue-500 border-4 border-slate-800 shadow-[0_6px_0_#1e293b] text-white font-bold text-2xl tracking-wide text-stroke-sm cursor-pointer">
+                JUGAR DE NUEVO
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * SISTEMA DE AUDIO SINTETIZADO (WEB AUDIO API - SIN ARCHIVOS EXTERNOS)
+ * ============================================================================
+ */
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                this.ctx = new AudioCtx();
+            }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+    }
+
+    playEat(tier = 1) {
+        if (this.muted || !this.ctx) return;
+        try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            
+            // Tono más grave para objetos más grandes, agudo y jugoso para pequeños
+            const baseFreq = Math.max(140, 480 - tier * 55) + (Math.random() * 60 - 30);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(baseFreq, now);
+            osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.08);
+            osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.6, now + 0.16);
+
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.18);
+        } catch (e) {}
+    }
+
+    playLevelUp() {
+        if (this.muted || !this.ctx) return;
+        try {
+            const now = this.ctx.currentTime;
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // Do5, Mi5, Sol5, Do6
+            notes.forEach((freq, i) => {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                const start = now + i * 0.07;
+                osc.frequency.setValueAtTime(freq, start);
+                gain.gain.setValueAtTime(0.2, start);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(start);
+                osc.stop(start + 0.26);
+            });
+        } catch (e) {}
+    }
+
+    playGameOver() {
+        if (this.muted || !this.ctx) return;
+        try {
+            const now = this.ctx.currentTime;
+            const notes = [440, 392, 349.23, 261.63];
+            notes.forEach((freq, i) => {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                const start = now + i * 0.12;
+                osc.frequency.setValueAtTime(freq, start);
+                gain.gain.setValueAtTime(0.2, start);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(start);
+                osc.stop(start + 0.36);
+            });
+        } catch (e) {}
+    }
+}
+
+const sound = new SoundManager();
+
+/**
+ * ============================================================================
+ * VARIABLES GLOBALES Y CONFIGURACIÓN DEL JUEGO
+ * ============================================================================
+ */
+const GAME_DURATION = 120; // 2 minutos (02:00)
+const CITY_LIMIT = 92;     // Límite del mapa cuadrado (-92 a +92)
+
+let scene, camera, renderer;
+let holeGroup, holeRimMesh, holeCoreMesh, holeShadowMesh;
+let rimColorHex = '#3b82f6';
+let rimEmissiveHex = '#1d4ed8';
+
+// Estado del juego
+let gameState = 'START'; // 'START', 'PLAYING', 'PAUSED', 'GAMEOVER'
+let timeRemaining = GAME_DURATION;
+let lastFrameTime = 0;
+let score = 0;
+let totalObjectsCount = 0;
+let eatenObjectsCount = 0;
+
+// Propiedades del agujero negro
+const hole = {
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    radius: 1.85,
+    targetRadius: 1.85,
+    level: 1,
+    xp: 0,
+    xpToNext: 22,
+    baseSpeed: 17
+};
+
+// Entidades de la ciudad (comestibles, vehículos, peatones, partículas)
+let edibles = [];
+let vehicles = [];
+let pedestrians = [];
+let particles = [];
+
+// Controles (Joystick táctil/ratón + Teclado WASD/Flechas)
+const input = {
+    active: false,
+    originX: 0,
+    originY: 0,
+    dx: 0,
+    dy: 0,
+    keys: {}
+};
+
+// Elementos del DOM
+const canvas = document.getElementById('three-canvas');
+const holeHud = document.getElementById('hole-hud');
+const holeProgressFill = document.getElementById('hole-progress-fill');
+const holeSizeLabel = document.getElementById('hole-size-label');
+const floatingTextsContainer = document.getElementById('floating-texts');
+const joystickZone = document.getElementById('joystick-zone');
+const joystickBase = document.getElementById('joystick-base');
+const joystickKnob = document.getElementById('joystick-knob');
+const timerRing = document.getElementById('timer-ring');
+const timerText = document.getElementById('timer-text');
+const objectsCounter = document.getElementById('objects-counter');
+const scoreCounter = document.getElementById('score-counter');
+
+/**
+ * ============================================================================
+ * INICIALIZACIÓN DE THREE.JS E ILUMINACIÓN CÁLIDA LOW-POLY
+ * ============================================================================
+ */
+function initThree() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color('#7dd3fc'); // Cielo azul vibrante
+    scene.fog = new THREE.Fog('#7dd3fc', 75, 195);
+
+    camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 300);
+    camera.position.set(0, 28, 25);
+    camera.lookAt(0, 0, 0);
+
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+
+    // Iluminación cálida estilo móvil (como en la imagen de referencia)
+    const hemiLight = new THREE.HemisphereLight('#ffffff', '#84cc16', 0.72);
+    hemiLight.position.set(0, 50, 0);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight('#fffbeb', 0.95);
+    dirLight.position.set(45, 75, 40);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 10;
+    dirLight.shadow.camera.far = 200;
+    const d = 95;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    createHoleMesh();
+    buildCityEnvironment();
+    populateCityObjects();
+}
+
+/**
+ * ============================================================================
+ * CREACIÓN DEL AGUJERO NEGRO CON BORDE BRILLANTE (ESTILO REFERENCIA)
+ * ============================================================================
+ */
+function createHoleMesh() {
+    if (holeGroup) scene.remove(holeGroup);
+    holeGroup = new THREE.Group();
+
+    // Núcleo negro profundo (abismo)
+    const coreGeo = new THREE.CircleGeometry(1, 48);
+    coreGeo.rotateX(-Math.PI / 2);
+    const coreMat = new THREE.MeshBasicMaterial({ color: '#030712' });
+    holeCoreMesh = new THREE.Mesh(coreGeo, coreMat);
+    holeCoreMesh.position.y = 0.04;
+    holeGroup.add(holeCoreMesh);
+
+    // Aro interior oscuro para dar profundidad 3D
+    const innerRingGeo = new THREE.RingGeometry(0.86, 1.0, 48);
+    innerRingGeo.rotateX(-Math.PI / 2);
+    const innerRingMat = new THREE.MeshBasicMaterial({ color: '#0f172a' });
+    const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+    innerRing.position.y = 0.045;
+    holeGroup.add(innerRing);
+
+    // Borde biselado brillante (azul por defecto, personalizable)
+    const rimGeo = new THREE.TorusGeometry(1.03, 0.085, 16, 48);
+    rimGeo.rotateX(Math.PI / 2);
+    const rimMat = new THREE.MeshStandardMaterial({
+        color: rimColorHex,
+        emissive: rimEmissiveHex,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        metalness: 0.1
+    });
+    holeRimMesh = new THREE.Mesh(rimGeo, rimMat);
+    holeRimMesh.position.y = 0.06;
+    holeGroup.add(holeRimMesh);
+
+    // Sombra/aura exterior sutil sobre el pavimento
+    const auraGeo = new THREE.RingGeometry(1.08, 1.24, 48);
+    auraGeo.rotateX(-Math.PI / 2);
+    const auraMat = new THREE.MeshBasicMaterial({
+        color: '#000000',
+        transparent: true,
+        opacity: 0.22
+    });
+    holeShadowMesh = new THREE.Mesh(auraGeo, auraMat);
+    holeShadowMesh.position.y = 0.025;
+    holeGroup.add(holeShadowMesh);
+
+    scene.add(holeGroup);
+}
+
+function updateHoleColor(color, emissive) {
+    rimColorHex = color;
+    rimEmissiveHex = emissive;
+    if (holeRimMesh) {
+        holeRimMesh.material.color.set(color);
+        holeRimMesh.material.emissive.set(emissive);
+    }
+}
+
+/**
+ * ============================================================================
+ * CONSTRUCCIÓN DEL SUELO, CALLES Y ACERAS (NUNCA SON ABSORBIDOS)
+ * ============================================================================
+ */
+function buildCityEnvironment() {
+    const cityGroup = new THREE.Group();
+
+    // 1. Base de césped / suelo principal (No comestible)
+    const groundGeo = new THREE.PlaneGeometry(260, 260);
+    groundGeo.rotateX(-Math.PI / 2);
+    const groundMat = new THREE.MeshLambertMaterial({ color: '#84cc16' }); // Verde vibrante estilo referencia
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.receiveShadow = true;
+    cityGroup.add(ground);
+
+    // 2. Red de calles asfaltadas en cuadrícula (Coordenadas: -60, -20, +20, +60)
+    const roadCoords = [-60, -20, 20, 60];
+    const roadWidth = 10;
+    const roadLength = 190;
+    const asphaltMat = new THREE.MeshLambertMaterial({ color: '#334155' });
+    const sidewalkMat = new THREE.MeshLambertMaterial({ color: '#e2e8f0' });
+    const lineMat = new THREE.MeshBasicMaterial({ color: '#f8fafc' });
+    const crosswalkMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
+
+    // Aceras debajo de las calles (borde elevado muy fino que tampoco se absorbe)
+    roadCoords.forEach(pos => {
+        // Acera Horizontal
+        const swH = new THREE.Mesh(new THREE.BoxGeometry(roadLength + 2, 0.015, roadWidth + 2.4), sidewalkMat);
+        swH.position.set(0, 0.007, pos);
+        swH.receiveShadow = true;
+        cityGroup.add(swH);
+
+        // Acera Vertical
+        const swV = new THREE.Mesh(new THREE.BoxGeometry(roadWidth + 2.4, 0.015, roadLength + 2), sidewalkMat);
+        swV.position.set(pos, 0.007, 0);
+        swV.receiveShadow = true;
+        cityGroup.add(swV);
+    });
+
+    // Asfalto de las calles
+    roadCoords.forEach(pos => {
+        // Calle Horizontal
+        const roadH = new THREE.Mesh(new THREE.BoxGeometry(roadLength, 0.02, roadWidth), asphaltMat);
+        roadH.position.set(0, 0.012, pos);
+        roadH.receiveShadow = true;
+        cityGroup.add(roadH);
+
+        // Calle Vertical
+        const roadV = new THREE.Mesh(new THREE.BoxGeometry(roadWidth, 0.02, roadLength), asphaltMat);
+        roadV.position.set(pos, 0.012, 0);
+        roadV.receiveShadow = true;
+        cityGroup.add(roadV);
+
+        // Líneas discontinuas blancas en carreteras
+        for (let d = -85; d <= 85; d += 7) {
+            // Evitar pintar encima de los cruces
+            const nearIntersection = roadCoords.some(rc => Math.abs(d - rc) < 6);
+            if (!nearIntersection) {
+                const dashH = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.35), lineMat);
+                dashH.rotation.x = -Math.PI / 2;
+                dashH.position.set(d, 0.024, pos);
+                cityGroup.add(dashH);
+
+                const dashV = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 3.2), lineMat);
+                dashV.rotation.x = -Math.PI / 2;
+                dashV.position.set(pos, 0.024, d);
+                cityGroup.add(dashV);
+            }
+        }
+    });
+
+    // Pasos de cebra en intersecciones
+    roadCoords.forEach(rx => {
+        roadCoords.forEach(rz => {
+            for (let s = -3.5; s <= 3.5; s += 1.75) {
+                const cw1 = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.7), crosswalkMat);
+                cw1.rotation.x = -Math.PI / 2;
+                cw1.position.set(rx + 6.2, 0.025, rz + s);
+                cityGroup.add(cw1);
+
+                const cw2 = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.6), crosswalkMat);
+                cw2.rotation.x = -Math.PI / 2;
+                cw2.position.set(rx + s, 0.025, rz + 6.2);
+                cityGroup.add(cw2);
+            }
+        });
+    });
+
+    // 3. Muro perimetral decorativo de la ciudad (límite visual)
+    const borderMat = new THREE.MeshLambertMaterial({ color: '#d97706' });
+    const wallThickness = 3;
+    const span = CITY_LIMIT * 2 + wallThickness * 2;
+    const walls = [
+        { x: 0, z: -CITY_LIMIT - 1.5, w: span, d: wallThickness },
+        { x: 0, z: CITY_LIMIT + 1.5, w: span, d: wallThickness },
+        { x: -CITY_LIMIT - 1.5, z: 0, w: wallThickness, d: span },
+        { x: CITY_LIMIT + 1.5, z: 0, w: wallThickness, d: span }
+    ];
+    walls.forEach(w => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w.w, 1.6, w.d), borderMat);
+        mesh.position.set(w.x, 0.8, w.z);
+        mesh.receiveShadow = true;
+        mesh.castShadow = true;
+        cityGroup.add(mesh);
+    });
+
+    scene.add(cityGroup);
+}
+
+/**
+ * ============================================================================
+ * GENERACIÓN DE OBJETOS COMESTIBLES LOW-POLY DE LA CIUDAD
+ * ============================================================================
+ */
+function registerEdible(mesh, radius, height, points, xp, tier, type = 'static') {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    const item = {
+        mesh,
+        radius,
+        height,
+        points,
+        xp,
+        tier,
+        type,
+        state: 'IDLE', // 'IDLE', 'FALLING', 'EATEN'
+        fallProgress: 0,
+        wobbleTime: 0,
+        startPos: mesh.position.clone()
+    };
+    edibles.push(item);
+    return item;
+}
+
+// --- CONSTRUCTORES DE MODELOS 3D LOW-POLY ---
+function createTrafficCone(x, z) {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.12, 0.65), new THREE.MeshLambertMaterial({ color: '#f97316' }));
+    base.position.y = 0.06;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.75, 10), new THREE.MeshLambertMaterial({ color: '#f97316' }));
+    cone.position.y = 0.45;
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.18, 10), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    stripe.position.y = 0.45;
+    group.add(base, cone, stripe);
+    group.position.set(x, 0, z);
+    return registerEdible(group, 0.45, 0.85, 10, 1, 1);
+}
+
+function createHydrant(x, z) {
+    const group = new THREE.Group();
+    const redMat = new THREE.MeshLambertMaterial({ color: '#ef4444' });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.85, 10), redMat);
+    body.position.y = 0.425;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 8), redMat);
+    cap.position.y = 0.85;
+    const side = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.62, 8), redMat);
+    side.rotation.z = Math.PI / 2;
+    side.position.y = 0.62;
+    group.add(body, cap, side);
+    group.position.set(x, 0, z);
+    return registerEdible(group, 0.45, 1.0, 15, 1.5, 1);
+}
+
+function createBush(x, z) {
+    const group = new THREE.Group();
+    const greens = ['#22c55e', '#16a34a', '#4ade80'];
+    const mat = new THREE.MeshLambertMaterial({ color: greens[Math.floor(Math.random() * greens.length)] });
+    const s1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 0), mat);
+    s1.position.set(0, 0.5, 0);
+    const s2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), mat);
+    s2.position.set(0.45, 0.35, 0.2);
+    group.add(s1, s2);
+    group.position.set(x, 0, z);
+    return registerEdible(group, 0.75, 1.0, 15, 1.5, 1);
+}
+
+function createStreetLamp(x, z) {
+    const group = new THREE.Group();
+    const poleMat = new THREE.MeshLambertMaterial({ color: '#475569' });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 3.6, 8), poleMat);
+    pole.position.y = 1.8;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 0.1), poleMat);
+    arm.position.set(0.35, 3.55, 0);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: '#fef08a' }));
+    bulb.position.set(0.7, 3.45, 0);
+    group.add(pole, arm, bulb);
+    group.position.set(x, 0, z);
+    return registerEdible(group, 0.55, 3.6, 20, 2, 1);
+}
+
+function createParkBench(x, z, rotY = 0) {
+    const group = new THREE.Group();
+    const woodMat = new THREE.MeshLambertMaterial({ color: '#d97706' });
+    const metalMat = new THREE.MeshLambertMaterial({ color: '#1e293b' });
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.65), woodMat);
+    seat.position.y = 0.5;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 0.12), woodMat);
+    back.position.set(0, 0.8, -0.26);
+    const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.6), metalMat);
+    leg1.position.set(-0.7, 0.25, 0);
+    const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.6), metalMat);
+    leg2.position.set(0.7, 0.25, 0);
+    group.add(seat, back, leg1, leg2);
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY;
+    return registerEdible(group, 0.95, 1.0, 20, 2, 1);
+}
+
+function createPedestrian(x, z) {
+    const group = new THREE.Group();
+    const shirtColors = ['#ef4444', '#3b82f6', '#eab308', '#ec4899', '#8b5cf6', '#14b8a6'];
+    const shirt = shirtColors[Math.floor(Math.random() * shirtColors.length)];
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.85, 8), new THREE.MeshLambertMaterial({ color: shirt }));
+    body.position.y = 0.65;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshLambertMaterial({ color: '#fed7aa' }));
+    head.position.y = 1.3;
+    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.45, 8), new THREE.MeshLambertMaterial({ color: '#1e293b' }));
+    legs.position.y = 0.22;
+    group.add(legs, body, head);
+    group.position.set(x, 0, z);
+    const item = registerEdible(group, 0.5, 1.5, 25, 2.5, 1, 'pedestrian');
+    pedestrians.push({
+        item,
+        angle: Math.random() * Math.PI * 2,
+        speed: 1.6 + Math.random() * 1.2,
+        turnTimer: 2 + Math.random() * 3
+    });
+}
+
+function createTree(x, z) {
+    const group = new THREE.Group();
+    const scale = 0.9 + Math.random() * 0.4;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 2.0, 8), new THREE.MeshLambertMaterial({ color: '#92400e' }));
+    trunk.position.y = 1.0;
+    const leafColors = ['#16a34a', '#15803d', '#65a30d'];
+    const leafMat = new THREE.MeshLambertMaterial({ color: leafColors[Math.floor(Math.random() * leafColors.length)] });
+    const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 1), leafMat);
+    crown1.position.y = 2.6;
+    const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 1), leafMat);
+    crown2.position.set(0.5, 3.4, 0.3);
+    group.add(trunk, crown1, crown2);
+    group.scale.setScalar(scale);
+    group.position.set(x, 0, z);
+    return registerEdible(group, 1.45 * scale, 4.2 * scale, 40, 4, 2);
+}
+
+function createCar(x, z, dirX, dirZ, isTruck = false) {
+    const group = new THREE.Group();
+    const carColors = ['#ef4444', '#3b82f6', '#facc15', '#ffffff', '#f97316', '#8b5cf6', '#10b981'];
+    const color = isTruck ? '#f8fafc' : carColors[Math.floor(Math.random() * carColors.length)];
+    const bodyMat = new THREE.MeshLambertMaterial({ color });
+    const glassMat = new THREE.MeshLambertMaterial({ color: '#bae6fd' });
+    const wheelMat = new THREE.MeshLambertMaterial({ color: '#0f172a' });
+
+    if (!isTruck) {
+        // Auto compacto / Taxi / SUV
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.75, 3.3), bodyMat);
+        chassis.position.y = 0.6;
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.65, 1.85), glassMat);
+        cabin.position.set(0, 1.25, -0.15);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.12, 1.88), bodyMat);
+        roof.position.set(0, 1.6, -0.15);
+        group.add(chassis, cabin, roof);
+
+        const wheelPos = [[-0.85, 0.35, 1.0], [0.85, 0.35, 1.0], [-0.85, 0.35, -1.0], [0.85, 0.35, -1.0]];
+        wheelPos.forEach(p => {
+            const w = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 12), wheelMat);
+            w.rotation.z = Math.PI / 2;
+            w.position.set(...p);
+            group.add(w);
+        });
+    } else {
+        // Autobús / Camión grande (Nivel 3)
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.8, 1.6), new THREE.MeshLambertMaterial({ color: '#dc2626' }));
+        cab.position.set(0, 1.2, 1.9);
+        const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.25, 2.3, 4.2), bodyMat);
+        cargo.position.set(0, 1.5, -0.9);
+        group.add(cab, cargo);
+
+        const wheelPos = [[-1.05, 0.45, 1.8], [1.05, 0.45, 1.8], [-1.05, 0.45, -0.5], [1.05, 0.45, -0.5], [-1.05, 0.45, -2.1], [1.05, 0.45, -2.1]];
+        wheelPos.forEach(p => {
+            const w = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 12), wheelMat);
+            w.rotation.z = Math.PI / 2;
+            w.position.set(...p);
+            group.add(w);
+        });
+    }
+
+    group.position.set(x, 0, z);
+    group.rotation.y = Math.atan2(dirX, dirZ);
+
+    const radius = isTruck ? 2.6 : 1.75;
+    const height = isTruck ? 2.6 : 1.7;
+    const points = isTruck ? 120 : 60;
+    const xp = isTruck ? 12 : 6;
+    const tier = isTruck ? 3 : 2;
+
+    const item = registerEdible(group, radius, height, points, xp, tier, 'vehicle');
+    vehicles.push({
+        item,
+        dirX,
+        dirZ,
+        speed: isTruck ? 5.5 : 8.5
+    });
+}
+
+function createHouse(x, z, rotY = 0) {
+    const group = new THREE.Group();
+    const wallColors = ['#fef3c7', '#ffedd5', '#e0f2fe', '#fce7f3', '#fde68a'];
+    const roofColors = ['#dc2626', '#ea580c', '#2563eb', '#7c3aed'];
+    const wColor = wallColors[Math.floor(Math.random() * wallColors.length)];
+    const rColor = roofColors[Math.floor(Math.random() * roofColors.length)];
+
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 4.4), new THREE.MeshLambertMaterial({ color: wColor }));
+    walls.position.y = 1.6;
+
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 2.2, 4), new THREE.MeshLambertMaterial({ color: rColor }));
+    roof.position.y = 4.3;
+    roof.rotation.y = Math.PI / 4;
+
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.15), new THREE.MeshLambertMaterial({ color: '#78350f' }));
+    door.position.set(0, 0.8, 2.22);
+
+    const win1 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.15), new THREE.MeshLambertMaterial({ color: '#38bdf8' }));
+    win1.position.set(-1.2, 1.9, 2.22);
+    const win2 = win1.clone();
+    win2.position.set(1.2, 1.9, 2.22);
+
+    group.add(walls, roof, door, win1, win2);
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY;
+    return registerEdible(group, 2.9, 5.4, 180, 18, 3);
+}
+
+function createBuilding(x, z, floors = 4) {
+    const group = new THREE.Group();
+    const bColors = ['#94a3b8', '#cbd5e1', '#fca5a5', '#fdba74', '#93c5fd', '#c4b5fd', '#fde047'];
+    const color = bColors[Math.floor(Math.random() * bColors.length)];
+    const width = 5.4 + (floors > 5 ? 1.2 : 0);
+    const height = floors * 2.3;
+
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(width, height, width), new THREE.MeshLambertMaterial({ color }));
+    tower.position.y = height / 2;
+    group.add(tower);
+
+    // Borde de azotea
+    const roofRim = new THREE.Mesh(new THREE.BoxGeometry(width + 0.3, 0.4, width + 0.3), new THREE.MeshLambertMaterial({ color: '#475569' }));
+    roofRim.position.y = height + 0.2;
+    group.add(roofRim);
+
+    // Ventanas estilizadas en las 4 caras
+    const winMat = new THREE.MeshBasicMaterial({ color: '#e0f2fe' });
+    for (let f = 0; f < floors; f++) {
+        const wy = 1.4 + f * 2.2;
+        [-1.3, 1.3].forEach(offset => {
+            const wFront = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), winMat);
+            wFront.position.set(offset, wy, width / 2 + 0.03);
+            group.add(wFront);
+
+            const wBack = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), winMat);
+            wBack.rotation.y = Math.PI;
+            wBack.position.set(offset, wy, -width / 2 - 0.03);
+            group.add(wBack);
+
+            const wRight = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), winMat);
+            wRight.rotation.y = Math.PI / 2;
+            wRight.position.set(width / 2 + 0.03, wy, offset);
+            group.add(wRight);
+
+            const wLeft = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), winMat);
+            wLeft.rotation.y = -Math.PI / 2;
+            wLeft.position.set(-width / 2 - 0.03, wy, offset);
+            group.add(wLeft);
+        });
+    }
+
+    group.position.set(x, 0, z);
+    const radius = floors > 5 ? 4.6 : 3.8;
+    const tier = floors > 5 ? 5 : 4;
+    return registerEdible(group, radius, height, floors * 110, floors * 10, tier);
+}
+
+/**
+ * ============================================================================
+ * POBLAR LAS MANZANAS, PARQUES Y AVENIDAS DE LA CIUDAD
+ * ============================================================================
+ */
+function populateCityObjects() {
+    // Limpiar anteriores si es reinicio
+    edibles.forEach(e => scene.remove(e.mesh));
+    particles.forEach(p => scene.remove(p.mesh));
+    edibles = [];
+    vehicles = [];
+    pedestrians = [];
+    particles = [];
+
+    // Centros de las 9 manzanas interiores + periferias
+    // Calles en [-60, -20, 20, 60] -> Centros de manzanas en [-40, 0, 40] y bordes en [-78, 78]
+    const innerCenters = [-40, 0, 40];
+
+    // 1. Manzanas principales
+    innerCenters.forEach((cx, ix) => {
+        innerCenters.forEach((cz, iz) => {
+            // Dejar el centro exacto (0,0) despejado para que aparezca el jugador con objetos pequeños alrededor
+            if (cx === 0 && cz === 0) {
+                // Parque central de inicio con muchos objetos de Tamaño 1 y 2
+                for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+                    createTrafficCone(Math.cos(a) * 5.5, Math.sin(a) * 5.5);
+                    createBush(Math.cos(a + 0.4) * 9.5, Math.sin(a + 0.4) * 9.5);
+                }
+                createParkBench(-7, -7, Math.PI / 4);
+                createParkBench(7, -7, -Math.PI / 4);
+                createParkBench(-7, 7, 3 * Math.PI / 4);
+                createParkBench(7, 7, -3 * Math.PI / 4);
+                createTree(-11, 0);
+                createTree(11, 0);
+                createTree(0, -11);
+                createTree(0, 11);
+                return;
+            }
+
+            // Alternar tipos de manzana: Parque Urbano, Barrio Residencial, Distrito Comercial/Rascacielos
+            const blockType = (ix + iz) % 3;
+
+            if (blockType === 0) {
+                // PARQUE CON ÁRBOLES, BANCOS Y ARBUSTOS
+                createTree(cx - 7, cz - 7);
+                createTree(cx + 7, cz - 7);
+                createTree(cx - 7, cz + 7);
+                createTree(cx + 7, cz + 7);
+                createTree(cx, cz);
+                createParkBench(cx, cz - 5, 0);
+                createParkBench(cx, cz + 5, Math.PI);
+                createBush(cx - 4, cz);
+                createBush(cx + 4, cz);
+                createHydrant(cx - 12, cz - 12);
+                createStreetLamp(cx + 12, cz + 12);
+            } else if (blockType === 1) {
+                // BARRIO RESIDENCIAL (CASAS + ÁRBOLES + HIDRANTES)
+                createHouse(cx - 6.5, cz - 6.5, 0);
+                createHouse(cx + 6.5, cz - 6.5, 0);
+                createHouse(cx - 6.5, cz + 6.5, Math.PI);
+                createHouse(cx + 6.5, cz + 6.5, Math.PI);
+                createTree(cx, cz);
+                createBush(cx - 11, cz);
+                createBush(cx + 11, cz);
+                createHydrant(cx + 12.5, cz - 12.5);
+                createStreetLamp(cx - 12.5, cz + 12.5);
+            } else {
+                // ZONA DE EDIFICIOS Y RASCACIELOS
+                createBuilding(cx - 6.2, cz - 6.2, 4);
+                createBuilding(cx + 6.2, cz + 6.2, 6);
+                createHouse(cx + 6.5, cz - 6.5, -Math.PI / 2);
+                createTree(cx - 6.5, cz + 6.5);
+                createStreetLamp(cx - 12.5, cz - 12.5);
+                createHydrant(cx + 12.5, cz + 12.5);
+                createTrafficCone(cx, cz + 11);
+                createTrafficCone(cx + 2, cz + 11);
+            }
+        });
+    });
+
+    // 2. Zonas exteriores de la ciudad (-78 y +78)
+    const outerCoords = [-78, -40, 0, 40, 78];
+    outerCoords.forEach(ox => {
+        outerCoords.forEach(oz => {
+            if (Math.abs(ox) < 70 && Math.abs(oz) < 70) return; // Ya poblado arriba
+            const rnd = Math.random();
+            if (rnd < 0.35) {
+                createBuilding(ox, oz, Math.random() > 0.5 ? 7 : 5);
+                createStreetLamp(ox + 6, oz + 6);
+            } else if (rnd < 0.7) {
+                createHouse(ox - 3, oz, Math.PI / 2);
+                createTree(ox + 5, oz - 4);
+                createBush(ox + 4, oz + 5);
+            } else {
+                createTree(ox - 4, oz - 4);
+                createTree(ox + 4, oz + 4);
+                createParkBench(ox, oz, 0);
+                createHydrant(ox - 6, oz + 5);
+            }
+        });
+    });
+
+    // 3. Elementos pequeños en aceras y cruces para inicio rápido
+    const roadCoords = [-60, -20, 20, 60];
+    roadCoords.forEach(rc => {
+        for (let p = -75; p <= 75; p += 18) {
+            if (roadCoords.some(c => Math.abs(p - c) < 8)) continue;
+            createStreetLamp(rc + 6.2, p);
+            createTrafficCone(rc - 6.2, p + 3);
+            if (Math.random() > 0.45) createHydrant(rc - 6.2, p - 4);
+            if (Math.random() > 0.5) createPedestrian(rc + 6.8, p - 5);
+        }
+    });
+
+    // 4. Tráfico dinámico: Autos, Taxis y Camiones circulando por las calles
+    roadCoords.forEach((rc, idx) => {
+        // Carril horizontal
+        createCar(-50 + idx * 15, rc + 2.2, 1, 0, idx % 2 === 0);
+        createCar(45 - idx * 12, rc - 2.2, -1, 0, false);
+        // Carril vertical
+        createCar(rc - 2.2, -45 + idx * 14, 0, 1, false);
+        createCar(rc + 2.2, 50 - idx * 15, 0, -1, idx === 1);
+    });
+
+    totalObjectsCount = edibles.length;
+    eatenObjectsCount = 0;
+    updateScoreUI();
+}
+
+/**
+ * ============================================================================
+ * PARTÍCULAS Y TEXTOS FLOTANTES
+ * ============================================================================
+ */
+function spawnEatParticles(x, z, colorHex = '#fde047') {
+    const geo = new THREE.BoxGeometry(0.35, 0.35, 0.35);
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    for (let i = 0; i < 6; i++) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, 0.4, z);
+        scene.add(mesh);
+        const angle = (Math.PI * 2 * i) / 6 + Math.random() * 0.5;
+        const speed = 2.5 + Math.random() * 3;
+        particles.push({
+            mesh,
+            vx: Math.cos(angle) * speed,
+            vy: 4.5 + Math.random() * 3,
+            vz: Math.sin(angle) * speed,
+            life: 0.55
+        });
+    }
+}
+
+function showFloatingText(worldX, worldY, worldZ, text, color = '#fde047', scale = 1) {
+    const vec = new THREE.Vector3(worldX, worldY, worldZ);
+    vec.project(camera);
+
+    const x = (vec.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-(vec.y * 0.5) + 0.5) * window.innerHeight;
+
+    const el = document.createElement('div');
+    el.className = 'floating-score text-stroke-sm';
+    el.textContent = text;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.color = color;
+    el.style.fontSize = `${1.2 * scale}rem`;
+
+    floatingTextsContainer.appendChild(el);
+    setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+    }, 850);
+}
+
+/**
+ * ============================================================================
+ * LÓGICA DE CRECIMIENTO, EXPERIENCIA Y NIVELES DEL AGUJERO NEGRO
+ * ============================================================================
+ */
+function addHoleExperience(xpAmount, pointsAmount, objPos) {
+    score += pointsAmount;
+    eatenObjectsCount++;
+    hole.xp += xpAmount;
+
+    showFloatingText(objPos.x, 1.2, objPos.z, `+${pointsAmount}`);
+
+    while (hole.xp >= hole.xpToNext) {
+        hole.xp -= hole.xpToNext;
+        hole.level++;
+        hole.targetRadius += 0.68; // Crecimiento físico notable
+        hole.xpToNext = Math.round(hole.xpToNext * 1.45);
+        sound.playLevelUp();
+        showFloatingText(hole.x, 2.5, hole.z, `¡TAMAÑO ${hole.level}!`, '#38bdf8', 1.45);
+    }
+
+    updateScoreUI();
+    updateHoleHud();
+}
+
+function updateScoreUI() {
+    objectsCounter.textContent = `${eatenObjectsCount} / ${totalObjectsCount}`;
+    scoreCounter.textContent = score.toLocaleString('es-ES');
+}
+
+function updateHoleHud() {
+    const pct = Math.min(100, Math.max(0, (hole.xp / hole.xpToNext) * 100));
+    holeProgressFill.style.width = `${pct}%`;
+    holeSizeLabel.textContent = `Tamaño ${hole.level}`;
+
+    // Proyectar posición 3D justo debajo del borde delantero del agujero negro
+    const hudWorldPos = new THREE.Vector3(hole.x, 0, hole.z + hole.radius * 1.15);
+    hudWorldPos.project(camera);
+
+    const screenX = (hudWorldPos.x * 0.5 + 0.5) * window.innerWidth;
+    const screenY = (-(hudWorldPos.y * 0.5) + 0.5) * window.innerHeight + 8;
+
+    holeHud.style.left = `${screenX}px`;
+    holeHud.style.top = `${screenY}px`;
+}
+
+/**
+ * ============================================================================
+ * CONTROLES TÁCTILES (JOYSTICK VIRTUAL) Y TECLADO
+ * ============================================================================
+ */
+function setupControls() {
+    const maxRadius = 46;
+
+    function handleStart(clientX, clientY) {
+        if (gameState !== 'PLAYING') return;
+        sound.init();
+        input.active = true;
+        input.originX = clientX;
+        input.originY = clientY;
+        input.dx = 0;
+        input.dy = 0;
+
+        joystickBase.style.left = `${clientX}px`;
+        joystickBase.style.top = `${clientY}px`;
+        joystickBase.style.opacity = '0.95';
+        joystickKnob.style.transform = `translate(-50%, -50%)`;
+    }
+
+    function handleMove(clientX, clientY) {
+        if (!input.active || gameState !== 'PLAYING') return;
+        const rawDx = clientX - input.originX;
+        const rawDy = clientY - input.originY;
+        const dist = Math.hypot(rawDx, rawDy);
+
+        const clampedDist = Math.min(dist, maxRadius);
+        const angle = Math.atan2(rawDy, rawDx);
+
+        const knobX = Math.cos(angle) * clampedDist;
+        const knobY = Math.sin(angle) * clampedDist;
+
+        joystickKnob.style.transform = `translate(calc(-50% + ${knobX}px), calc(-50% + ${knobY}px))`;
+
+        if (dist > 4) {
+            const strength = clampedDist / maxRadius;
+            input.dx = Math.cos(angle) * strength;
+            input.dy = Math.sin(angle) * strength;
+        } else {
+            input.dx = 0;
+            input.dy = 0;
+        }
+    }
+
+    function handleEnd() {
+        input.active = false;
+        input.dx = 0;
+        input.dy = 0;
+        joystickKnob.style.transform = `translate(-50%, -50%)`;
+        // Devolver joystick suavemente a la posición inferior central de referencia
+        joystickBase.style.left = '50%';
+        joystickBase.style.top = '78%';
+        joystickBase.style.opacity = '0.75';
+    }
+
+    // Eventos Touch (Móviles y Tablets)
+    joystickZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (e.touches.length > 0) {
+            handleStart(e.touches[0].clientX, e.touches[0].clientY);
+        }
+    }, { passive: false });
+
+    joystickZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (e.touches.length > 0) {
+            handleMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+    }, { passive: false });
+
+    joystickZone.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        handleEnd();
+    }, { passive: false });
+
+    joystickZone.addEventListener('touchcancel', handleEnd);
+
+    // Eventos Mouse (PC)
+    joystickZone.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        handleStart(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (input.active) handleMove(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (input.active) handleEnd();
+    });
+
+    // Teclado (WASD y Flechas)
+    window.addEventListener('keydown', (e) => {
+        input.keys[e.code] = true;
+    });
+    window.addEventListener('keyup', (e) => {
+        input.keys[e.code] = false;
+    });
+}
+
+/**
+ * ============================================================================
+ * BUCLE DE FÍSICA, MOVIMIENTO Y ABSORCIÓN
+ * ============================================================================
+ */
+function updateSimulation(dt) {
+    // 1. Temporizador
+    timeRemaining -= dt;
+    if (timeRemaining <= 0) {
+        timeRemaining = 0;
+        endGame('¡TIEMPO AGOTADO!');
+        return;
+    }
+    updateTimerUI();
+
+    // 2. Crecimiento suave del radio del agujero negro
+    hole.radius += (hole.targetRadius - hole.radius) * Math.min(1, dt * 7);
+    holeGroup.scale.set(hole.radius, 1, hole.radius);
+    holeGroup.rotation.y += dt * 0.8;
+
+    // 3. Vector de movimiento (Joystick + Teclado)
+    let moveX = input.dx;
+    let moveZ = input.dy;
+
+    if (input.keys['ArrowUp'] || input.keys['KeyW']) moveZ -= 1;
+    if (input.keys['ArrowDown'] || input.keys['KeyS']) moveZ += 1;
+    if (input.keys['ArrowLeft'] || input.keys['KeyA']) moveX -= 1;
+    if (input.keys['ArrowRight'] || input.keys['KeyD']) moveX += 1;
+
+    const mag = Math.hypot(moveX, moveZ);
+    if (mag > 1) {
+        moveX /= mag;
+        moveZ /= mag;
+    }
+
+    // La velocidad aumenta ligeramente conforme crece el agujero para cubrir la ciudad
+    const currentSpeed = hole.baseSpeed + (hole.level - 1) * 1.4;
+    hole.x += moveX * currentSpeed * dt;
+    hole.z += moveZ * currentSpeed * dt;
+
+    // Limitar movimiento dentro de la ciudad (sin salir de los muros)
+    const maxBound = CITY_LIMIT - hole.radius * 0.85;
+    hole.x = Math.max(-maxBound, Math.min(maxBound, hole.x));
+    hole.z = Math.max(-maxBound, Math.min(maxBound, hole.z));
+
+    holeGroup.position.set(hole.x, 0, hole.z);
+
+    // 4. Actualizar tráfico de vehículos en calles
+    vehicles.forEach(v => {
+        if (v.item.state !== 'IDLE') return;
+        v.item.mesh.position.x += v.dirX * v.speed * dt;
+        v.item.mesh.position.z += v.dirZ * v.speed * dt;
+
+        // Reaparecer al otro extremo de la avenida al llegar al límite
+        if (v.item.mesh.position.x > CITY_LIMIT - 4) v.item.mesh.position.x = -CITY_LIMIT + 4;
+        if (v.item.mesh.position.x < -CITY_LIMIT + 4) v.item.mesh.position.x = CITY_LIMIT - 4;
+        if (v.item.mesh.position.z > CITY_LIMIT - 4) v.item.mesh.position.z = -CITY_LIMIT + 4;
+        if (v.item.mesh.position.z < -CITY_LIMIT + 4) v.item.mesh.position.z = CITY_LIMIT - 4;
+    });
+
+    // 5. Actualizar peatones caminando
+    pedestrians.forEach(p => {
+        if (p.item.state !== 'IDLE') return;
+        p.turnTimer -= dt;
+        if (p.turnTimer <= 0) {
+            p.angle += (Math.random() - 0.5) * Math.PI;
+            p.turnTimer = 2 + Math.random() * 3;
+        }
+        const nx = p.item.mesh.position.x + Math.cos(p.angle) * p.speed * dt;
+        const nz = p.item.mesh.position.z + Math.sin(p.angle) * p.speed * dt;
+        if (Math.abs(nx) < CITY_LIMIT - 5 && Math.abs(nz) < CITY_LIMIT - 5) {
+            p.item.mesh.position.x = nx;
+            p.item.mesh.position.z = nz;
+            p.item.mesh.rotation.y = -p.angle + Math.PI / 2;
+        } else {
+            p.angle += Math.PI;
+        }
+    });
+
+    // 6. Física de absorción de objetos (El suelo y las calles nunca están en `edibles`)
+    for (let i = 0; i < edibles.length; i++) {
+        const obj = edibles[i];
+        if (obj.state === 'EATEN') continue;
+
+        const dx = hole.x - obj.mesh.position.x;
+        const dz = hole.z - obj.mesh.position.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (obj.state === 'IDLE') {
+            // ¿Cabe dentro del agujero negro?
+            const canSwallow = hole.radius >= obj.radius * 0.88;
+
+            if (canSwallow && dist < hole.radius * 0.82) {
+                // ¡Comienza a caer dentro del agujero!
+                obj.state = 'FALLING';
+                obj.fallProgress = 0;
+                sound.playEat(obj.tier);
+                spawnEatParticles(obj.mesh.position.x, obj.mesh.position.z);
+                addHoleExperience(obj.xp, obj.points, obj.mesh.position);
+            } else if (!canSwallow && dist < hole.radius + obj.radius * 0.7) {
+                // Demasiado grande: efecto de tambaleo / vibración al rozar el borde
+                obj.wobbleTime += dt * 28;
+                obj.mesh.rotation.z = Math.sin(obj.wobbleTime) * 0.06;
+                obj.mesh.rotation.x = Math.cos(obj.wobbleTime) * 0.06;
+            } else if (obj.wobbleTime > 0) {
+                obj.wobbleTime = 0;
+                obj.mesh.rotation.z = 0;
+                obj.mesh.rotation.x = 0;
+            }
+        } else if (obj.state === 'FALLING') {
+            obj.fallProgress += dt * 3.4;
+            // Atraer hacia el centro del agujero mientras cae e inclina
+            obj.mesh.position.x += dx * Math.min(1, dt * 10);
+            obj.mesh.position.z += dz * Math.min(1, dt * 10);
+            obj.mesh.position.y -= (obj.height + 2.5) * dt * 2.6;
+
+            obj.mesh.rotation.x += dt * 3.2;
+            obj.mesh.rotation.z += dt * 2.4;
+
+            const shrink = Math.max(0.05, 1 - obj.fallProgress * 0.65);
+            obj.mesh.scale.setScalar(shrink);
+
+            if (obj.fallProgress >= 1) {
+                obj.state = 'EATEN';
+                obj.mesh.visible = false;
+            }
+        }
+    }
+
+    // 7. Actualizar partículas
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.vy -= 18 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.8));
+        if (p.life <= 0) {
+            scene.remove(p.mesh);
+            particles.splice(i, 1);
+        }
+    }
+
+    // 8. Cámara isométrica/en ángulo que sigue al agujero y se aleja suavemente al crecer
+    const camHeight = 19 + hole.radius * 4.4;
+    const camOffsetZ = 17 + hole.radius * 3.8;
+    const targetCamX = hole.x;
+    const targetCamY = camHeight;
+    const targetCamZ = hole.z + camOffsetZ;
+
+    camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 6);
+    camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 4);
+    camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 6);
+    camera.lookAt(hole.x, 0, hole.z - 1.2);
+
+    // 9. Actualizar posición en pantalla de la barra de progreso y etiqueta "Tamaño X"
+    updateHoleHud();
+
+    // Verificar si se devoró toda la ciudad
+    if (eatenObjectsCount >= totalObjectsCount) {
+        endGame('¡DEVORASTE TODA LA CIUDAD!');
+    }
+}
+
+function updateTimerUI() {
+    const mins = Math.floor(timeRemaining / 60);
+    const secs = Math.ceil(timeRemaining % 60);
+    const displayMins = secs === 60 ? mins + 1 : mins;
+    const displaySecs = secs === 60 ? 0 : secs;
+    timerText.textContent = `${String(displayMins).padStart(2, '0')}:${String(displaySecs).padStart(2, '0')}`;
+
+    const circumference = 238.76;
+    const fraction = timeRemaining / GAME_DURATION;
+    timerRing.style.strokeDashoffset = circumference * (1 - fraction);
+    timerRing.style.stroke = timeRemaining <= 15 ? '#ef4444' : '#facc15';
+}
+
+/**
+ * ============================================================================
+ * FLUJO DE PANTALLAS (INICIO, PAUSA, REINICIO, FIN DEL JUEGO)
+ * ============================================================================
+ */
+function startNewGame() {
+    sound.init();
+    timeRemaining = GAME_DURATION;
+    score = 0;
+    hole.x = 0;
+    hole.z = 0;
+    hole.radius = 1.85;
+    hole.targetRadius = 1.85;
+    hole.level = 1;
+    hole.xp = 0;
+    hole.xpToNext = 22;
+
+    holeGroup.position.set(0, 0, 0);
+    holeGroup.scale.set(hole.radius, 1, hole.radius);
+
+    populateCityObjects();
+    updateTimerUI();
+    updateHoleHud();
+
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('pause-screen').classList.add('hidden');
+    document.getElementById('gameover-screen').classList.add('hidden');
+    holeHud.style.opacity = '1';
+
+    gameState = 'PLAYING';
+}
+
+function endGame(reasonText) {
+    gameState = 'GAMEOVER';
+    holeHud.style.opacity = '0';
+    sound.playGameOver();
+
+    document.getElementById('gameover-badge').textContent = reasonText;
+    document.getElementById('final-score').textContent = score.toLocaleString('es-ES');
+    document.getElementById('final-size').textContent = hole.level;
+    const pct = totalObjectsCount > 0 ? Math.round((eatenObjectsCount / totalObjectsCount) * 100) : 0;
+    document.getElementById('final-eaten').textContent = `${pct}%`;
+
+    document.getElementById('gameover-screen').classList.remove('hidden');
+}
+
+function setupUIEvents() {
+    // Selector de color del borde del agujero
+    document.querySelectorAll('.color-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.color-btn').forEach(b => {
+                b.classList.remove('border-slate-900', 'scale-110');
+                b.classList.add('border-white');
+            });
+            btn.classList.remove('border-white');
+            btn.classList.add('border-slate-900', 'scale-110');
+            updateHoleColor(btn.dataset.color, btn.dataset.emissive);
+        });
+    });
+
+    document.getElementById('btn-start').addEventListener('click', startNewGame);
+    document.getElementById('btn-play-again').addEventListener('click', startNewGame);
+    document.getElementById('btn-restart-pause').addEventListener('click', startNewGame);
+
+    document.getElementById('btn-pause').addEventListener('click', () => {
+        if (gameState === 'PLAYING') {
+            gameState = 'PAUSED';
+            document.getElementById('pause-screen').classList.remove('hidden');
+        }
+    });
+
+    document.getElementById('btn-resume').addEventListener('click', () => {
+        if (gameState === 'PAUSED') {
+            gameState = 'PLAYING';
+            lastFrameTime = performance.now();
+            document.getElementById('pause-screen').classList.add('hidden');
+        }
+    });
+
+    const btnMute = document.getElementById('btn-mute');
+    btnMute.addEventListener('click', () => {
+        sound.init();
+        const isMuted = sound.toggleMute();
+        btnMute.textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+}
+
+/**
+ * ============================================================================
+ * BUCLE PRINCIPAL DE RENDERIZADO
+ * ============================================================================
+ */
+function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0.016);
+    lastFrameTime = now;
+
+    if (gameState === 'PLAYING') {
+        updateSimulation(dt);
+    } else if (gameState === 'START') {
+        // Rotación suave de cámara de vista previa antes de empezar
+        const t = now * 0.00025;
+        camera.position.set(Math.sin(t) * 26, 24, Math.cos(t) * 26);
+        camera.lookAt(0, 0, 0);
+    }
+
+    renderer.render(scene, camera);
+}
+
+window.onload = function () {
+    initThree();
+    setupControls();
+    setupUIEvents();
+    lastFrameTime = performance.now();
+    requestAnimationFrame(animate);
+};
+</script>
+</body>
+</html>
