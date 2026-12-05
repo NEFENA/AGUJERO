@@ -87,7 +87,7 @@ canvas { display: block; width: 100%; height: 100%; }
                     <circle cx="50" cy="50" r="42" fill="#1e3a8a" />
                     <circle id="timer-ring" cx="50" cy="50" r="38" fill="none" stroke="#facc15" stroke-width="10" stroke-dasharray="238.76" stroke-dashoffset="0" stroke-linecap="round" />
                 </svg>
-                <span id="timer-text" class="relative z-10 text-white font-bold text-sm text-stroke-sm">02:00</span>
+                <span id="timer-text" class="relative z-10 text-white font-bold text-sm text-stroke-sm">10:00</span>
             </div>
             <div id="live-leaderboard" class="bg-slate-900/60 backdrop-blur-sm rounded-2xl border-2 border-white/30 px-2.5 py-1.5 text-xs sm:text-sm text-white shadow-md min-w-[122px]"></div>
         </div>
@@ -110,20 +110,20 @@ canvas { display: block; width: 100%; height: 100%; }
         <div class="bg-white/95 rounded-3xl border-4 border-slate-800 shadow-2xl max-w-md w-full p-5 sm:p-7 text-center">
             <div class="flex items-center justify-center gap-2 mb-2">
                 <img src="./icono.jpg" onerror="this.style.display='none'" alt="Icono" class="w-10 h-10 rounded-xl border-2 border-slate-800 object-cover shadow">
-                <span class="bg-sky-100 text-sky-700 font-bold px-3.5 py-1 rounded-full text-xs border border-sky-300">EDICIÓN MULTIJUGADOR IA</span>
+                <span class="bg-sky-100 text-sky-700 font-bold px-3.5 py-1 rounded-full text-xs border border-sky-300">MEGACIUDAD • MULTIJUGADOR IA</span>
             </div>
             <h1 class="text-4xl sm:text-5xl font-bold text-amber-400 text-stroke mb-2 tracking-tight">CITY HOLE 3D</h1>
             <p class="text-slate-600 text-sm sm:text-base mb-4 leading-snug">Toca y arrastra en cualquier parte de la pantalla para mover tu agujero. ¡Llena tu barra para crecer y trágate a los 3 rivales!</p>
             <div class="mb-5">
                 <p class="text-slate-700 font-bold text-xs uppercase tracking-wider mb-2">Color de tu agujero</p>
                 <div class="flex flex-wrap justify-center gap-2.5" id="color-selector">
-                    <button data-color="#ef4444" data-emissive="#b91c1c" style="background:#ef4444" class="color-btn w-9 h-9 rounded-full border-4 border-slate-900 scale-110 shadow-md transition-transform cursor-pointer" aria-label="Rojo"></button>
+                    <button data-color="#e60000" data-emissive="#990000" style="background:#e60000" class="color-btn w-9 h-9 rounded-full border-4 border-slate-900 scale-110 shadow-md transition-transform cursor-pointer" aria-label="Rojo"></button>
                     <button data-color="#111827" data-emissive="#000000" data-swirl="#9ca3af" style="background:#111827" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Negro"></button>
                     <button data-color="#facc15" data-emissive="#a16207" style="background:#facc15" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Amarillo"></button>
                     <button data-color="#22c55e" data-emissive="#15803d" style="background:#22c55e" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Verde"></button>
                     <button data-color="#d4af37" data-emissive="#8a6d00" style="background:linear-gradient(135deg,#fde68a,#d4af37 50%,#8a6d00)" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Dorado"></button>
                     <button data-color="#f8fafc" data-emissive="#94a3b8" style="background:#f8fafc" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Blanco"></button>
-                    <button data-rainbow="1" data-color="#ef4444" data-emissive="#b91c1c" class="color-btn rainbow-bg w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Arcoíris"></button>
+                    <button data-rainbow="1" data-color="#dc2626" data-emissive="#7f1d1d" class="color-btn rainbow-bg w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Arcoíris"></button>
                 </div>
             </div>
             <div class="flex flex-col gap-2.5">
@@ -233,14 +233,26 @@ const CITY_LIMIT = 90;
 const ROADS = [-60, -20, 20, 60];
 
 let scene, camera, renderer;
+const MOBILE = matchMedia('(pointer: coarse)').matches;
+const QUALITY = { pixelRatio: Math.min(devicePixelRatio || 1, MOBILE ? 1.15 : 1.5), minRatio: 0.8, maxRatio: Math.min(devicePixelRatio || 1, MOBILE ? 1.15 : 1.5) };
+let hudClock = 0, qualityClock = 0, frameCount = 0, frameElapsed = 0;
+const DISTRICTS = [
+ ['residencial','parque','residencial','industrial','residencial'],
+ ['residencial','comercial','centro','comercial','parque'],
+ ['parque','comercial','plaza','centro','residencial'],
+ ['industrial','deportivo','centro','comercial','industrial'],
+ ['residencial','parque','residencial','deportivo','residencial']
+];
+const BLOCKS = [-77,-40,0,40,77];
 // Color elegido por el jugador (por defecto: rojo)
-let rimColorHex = '#ef4444', rimEmissiveHex = '#b91c1c', rimSwirlHex = '#ef4444', rainbowMode = false;
+let rimColorHex = '#e60000', rimEmissiveHex = '#990000', rimSwirlHex = '#e60000', rainbowMode = false;
 let gameState = 'START';
 let timeRemaining = GAME_DURATION;
 let lastFrameTime = 0;
 let totalObjectsCount = 0, eatenObjectsCount = 0;
 let holes = [], playerHole = null;
 let edibles = [], vehicles = [], pedestrians = [], particles = [], shockwaves = [];
+let trafficLanes = new Map();
 
 const input = { active: false, originX: 0, originY: 0, dx: 0, dy: 0, keys: {} };
 
@@ -286,8 +298,8 @@ function initThree() {
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-    renderer.shadowMap.enabled = true;
+    renderer.setPixelRatio(QUALITY.pixelRatio);
+    renderer.shadowMap.enabled = !MOBILE;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
 
@@ -295,7 +307,7 @@ function initThree() {
     const dir = new THREE.DirectionalLight('#fffbeb', 0.96);
     dir.position.set(45, 78, 42);
     dir.castShadow = true;
-    dir.shadow.mapSize.set(2048, 2048);
+    dir.shadow.mapSize.set(1024, 1024);
     dir.shadow.camera.near = 10; dir.shadow.camera.far = 200;
     const d = 95;
     dir.shadow.camera.left = -d; dir.shadow.camera.right = d; dir.shadow.camera.top = d; dir.shadow.camera.bottom = -d;
@@ -360,7 +372,7 @@ function createHoleEntity(cfg) {
 
     // 3. Aro brillante
     const rgeo = new THREE.TorusGeometry(1.02, 0.085, 16, 48); rgeo.rotateX(Math.PI / 2);
-    const rim = M(rgeo, new THREE.MeshStandardMaterial({ color: cfg.color, emissive: cfg.emissive, emissiveIntensity: 0.6, roughness: 0.25, metalness: 0.1 }), 0, 0.06, 0);
+    const rim = M(rgeo, new THREE.MeshStandardMaterial({ color: cfg.color, emissive: cfg.emissive, emissiveIntensity: 0.6, roughness: cfg.color === '#e60000' ? 0.92 : 0.35, metalness: cfg.color === '#e60000' ? 0 : 0.1 }), 0, 0.06, 0);
     rim.renderOrder = 4; group.add(rim);
 
     // 4. Sombra exterior
@@ -370,7 +382,7 @@ function createHoleEntity(cfg) {
 
     // 5. Disco de acreción con remolino brillante (tinte = cfg.swirl o el color principal)
     const sgeo = new THREE.PlaneGeometry(3.9, 3.9); sgeo.rotateX(-Math.PI / 2);
-    const swirl = M(sgeo, new THREE.MeshBasicMaterial({ map: sharedSwirlTexture, color: cfg.swirl || cfg.color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0.08, 0);
+    const swirl = M(sgeo, new THREE.MeshBasicMaterial({ map: sharedSwirlTexture, color: cfg.swirl || cfg.color, transparent: true, blending: cfg.color === '#e60000' && !cfg.rainbow ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false }), 0, 0.08, 0);
     swirl.renderOrder = 5; group.add(swirl);
 
     group.position.set(cfg.x, 0, cfg.z);
@@ -429,6 +441,11 @@ function updatePlayerHoleColor(color, emissive, swirl, rainbow) {
     playerHole.rimMesh.material.color.set(color);
     playerHole.rimMesh.material.emissive.set(emissive);
     playerHole.swirlMesh.material.color.set(rimSwirlHex);
+    const intense = color === '#e60000' && !rainbowMode;
+    playerHole.rimMesh.material.roughness = intense ? 0.92 : 0.35;
+    playerHole.rimMesh.material.metalness = intense ? 0 : 0.1;
+    playerHole.swirlMesh.material.blending = intense ? THREE.NormalBlending : THREE.AdditiveBlending;
+    playerHole.swirlMesh.material.needsUpdate = true;
 }
 
 // Ciclo de colores del arcoíris (se llama cada frame si el jugador lo eligió)
@@ -450,6 +467,27 @@ function buildCityEnvironment() {
 
     const gg = new THREE.PlaneGeometry(260, 260); gg.rotateX(-Math.PI / 2);
     add(M(gg, applyGroundStencil(new THREE.MeshLambertMaterial({ color: '#84cc16' }))));
+
+    // Superficies y caminos propios de cada barrio. No son obstáculos ni cuentan como objetos.
+    const pavement = new THREE.Group();
+    const tile=(x,z,w,d,c,y=.006)=>pavement.add(M(Box(w,.009,d),L(c),x,y,z));
+    for(let ix=0;ix<5;ix++)for(let iz=0;iz<5;iz++){
+      const x=BLOCKS[ix],z=BLOCKS[iz],kind=DISTRICTS[iz][ix],w=ix===0||ix===4?18:26,d=iz===0||iz===4?18:26;
+      const grass=kind==='parque'||kind==='residencial';
+      tile(x,z,w,d,grass?'#9cce65':kind==='deportivo'?'#70aa79':kind==='plaza'?'#d9c7aa':kind==='industrial'?'#b9b6ae':'#cdd0c9');
+      if(kind==='parque'||kind==='plaza'){tile(x,z,w-1,2.0,'#e8d9bc',.014);tile(x,z,2.0,d-1,'#e8d9bc',.014);}
+      if(kind==='deportivo'){
+        tile(x,z,w-5,d-5,'#42945b',.014);const a=w/2-3,b=d/2-3;
+        tile(x,z,2*a,.14,'#ffffff',.025);tile(x,z,.14,2*b,'#ffffff',.025);
+        tile(x,z+b,2*a,.14,'#ffffff',.025);tile(x,z-b,2*a,.14,'#ffffff',.025);tile(x+a,z,.14,2*b,'#ffffff',.025);tile(x-a,z,.14,2*b,'#ffffff',.025);
+      }
+      if(kind==='comercial'||kind==='industrial'){
+        tile(x,z+d*.30,w-1,3.4,'#717c85',.014);
+        for(let j=-w/2+2;j<w/2-1;j+=2.6)tile(x+j,z+d*.30,.10,3.1,'#f8fafc',.025);
+      }
+    }
+    const pavementMat=applyGroundStencil(new THREE.MeshLambertMaterial({vertexColors:true}));
+    const baked=bakeMeshParts(pavement,pavementMat); if(baked){baked.renderOrder=2;baked.receiveShadow=!MOBILE;city.add(baked);}
 
     const roadW = 10.5, roadL = 190;
     const asphalt = applyGroundStencil(L('#334155')), sidewalk = applyGroundStencil(L('#e2e8f0'));
@@ -475,6 +513,11 @@ function buildCityEnvironment() {
         }
     }));
 
+    // Agrupa las marcas viales y el asfalto en una sola malla con stencil.
+    const roadParts=new THREE.Group();
+    city.children.slice().forEach(o=>{if(o!==baked){city.remove(o);roadParts.add(o);}});
+    const roadMerged=bakeMeshParts(roadParts,applyGroundStencil(new THREE.MeshLambertMaterial({vertexColors:true})));
+    if(roadMerged){roadMerged.renderOrder=2;roadMerged.receiveShadow=!MOBILE;city.add(roadMerged);}
     // Muro perimetral
     const wm = L('#d97706'), t = 3, span = CITY_LIMIT * 2 + t * 2;
     [[0, -CITY_LIMIT - 1.5, span, t], [0, CITY_LIMIT + 1.5, span, t], [-CITY_LIMIT - 1.5, 0, t, span], [CITY_LIMIT + 1.5, 0, t, span]]
@@ -483,9 +526,60 @@ function buildCityEnvironment() {
     scene.add(city);
 }
 
+/* ===================== OPTIMIZACIÓN DE MALLAS ===================== */
+// Fusiona piezas de cada objeto, conservando su forma y colores. Cada objeto sigue siendo devorable por separado.
+let cityObjectMaterial = null, cityFallMaterial = null;
+const fallMaterials = new Map();
+function bakeMeshParts(root, material) {
+    root.updateMatrixWorld(true);
+    const inverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const parts = [];
+    let count = 0;
+    root.traverse(o => {
+        if (!o.isMesh || !o.geometry.attributes.position) return;
+        const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, o.matrixWorld));
+        if (!geo.attributes.normal) geo.computeVertexNormals();
+        parts.push({geo, color: o.material.color || new THREE.Color('#ffffff')});
+        count += geo.attributes.position.count;
+    });
+    if (!count) return;
+    const pos = new Float32Array(count*3), norm = new Float32Array(count*3), col = new Float32Array(count*3);
+    let offset = 0;
+    parts.forEach(({geo,color}) => {
+        const n = geo.attributes.position.count;
+        pos.set(geo.attributes.position.array,offset*3); norm.set(geo.attributes.normal.array,offset*3);
+        for(let i=offset*3;i<(offset+n)*3;i+=3){col[i]=color.r;col[i+1]=color.g;col[i+2]=color.b;}
+        offset+=n;geo.dispose();
+    });
+    const oldG = new Set(), oldM = new Set();
+    root.traverse(o=>{if(o.isMesh){oldG.add(o.geometry);oldM.add(o.material);}});
+    while(root.children.length) root.remove(root.children[0]);
+    oldG.forEach(g=>g.dispose()); oldM.forEach(m=>m.dispose());
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('normal',new THREE.BufferAttribute(norm,3));
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+    geo.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo,material);root.add(mesh);return mesh;
+}
+function disposeEdible(item) {
+    scene.remove(item.mesh);
+    item.mesh.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.material!==cityObjectMaterial && o.material!==cityFallMaterial && !o.material.userData.sharedFall) o.material.dispose();}});
+}
+function materialForFall(m){
+    if(m===cityObjectMaterial){if(!cityFallMaterial)cityFallMaterial=applyInsideStencil(cityObjectMaterial.clone());return cityFallMaterial;}
+    // Sólo los peatones conservan piezas articuladas.
+    const f=applyInsideStencil(m.clone());m.dispose();return f;
+}
+
 /* ===================== OBJETOS COMESTIBLES ===================== */
 function registerEdible(mesh, radius, height, points, xp, tier, type = 'static') {
-    mesh.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+    if (type !== 'pedestrian') {
+        if (!cityObjectMaterial) cityObjectMaterial = new THREE.MeshLambertMaterial({vertexColors:true});
+        bakeMeshParts(mesh,cityObjectMaterial);
+    }
+    mesh.traverse(c => { if (c.isMesh) { c.castShadow = !MOBILE && radius >= 1.3; c.receiveShadow = !MOBILE; } });
     scene.add(mesh);
     const item = { mesh, radius, height, points, xp, tier, type, state: 'IDLE', targetHole: null, fallProgress: 0, vy: 0, tiltAxis: new THREE.Vector3(1, 0, 0), wobbleTime: 0 };
     edibles.push(item);
@@ -558,6 +652,37 @@ function createFoodCart(x, z, rotY = 0) {
     [-0.55, 0.55].forEach(wx => { const w = M(Cyl(0.28, 0.28, 0.12), L('#0f172a'), wx, 0.28, 0.52); w.rotation.x = Math.PI / 2; g.add(w); });
     return registerEdible(place(g, x, z, rotY), 1.25, 2.95, 42, 4.2, 2);
 }
+function createBusStop(x, z, rotY = 0) {
+    const g = new THREE.Group();
+    g.add(M(Box(2.2, 0.12, 0.7), S('#94a3b8', 0.45, 0.35), 0, 0.62, 0), M(Box(0.08, 1.65, 0.08), S('#64748b', 0.55, 0.3), -0.92, 0.82, 0), M(Box(0.08, 1.65, 0.08), S('#64748b', 0.55, 0.3), 0.92, 0.82, 0), M(Box(2.3, 0.1, 0.92), S('#0f172a', 0.45, 0.45), 0, 1.7, 0), M(Box(1.95, 0.95, 0.08), B('#bae6fd'), 0, 1.12, -0.28), M(Box(0.8, 0.38, 0.06), B('#fef08a'), 0, 1.78, 0.32));
+    return registerEdible(place(g, x, z, rotY), 1.35, 1.9, 38, 3.8, 2);
+}
+function createDumpster(x, z, rotY = 0) {
+    const g = new THREE.Group();
+    g.add(M(Box(1.55, 1.0, 1.0), S('#166534', 0.2, 0.6), 0, 0.56, 0), M(Box(1.62, 0.12, 1.04), S('#14532d', 0.25, 0.55), 0, 1.12, 0), M(Box(0.42, 0.08, 0.06), S('#94a3b8', 0.65, 0.25), -0.4, 0.65, 0.54), M(Box(0.42, 0.08, 0.06), S('#94a3b8', 0.65, 0.25), 0.4, 0.65, 0.54));
+    [-0.52, 0.52].forEach(wx => { const w1 = M(Cyl(0.13, 0.13, 0.08), L('#0f172a'), wx, 0.13, 0.38); w1.rotation.x = Math.PI / 2; g.add(w1); const w2 = M(Cyl(0.13, 0.13, 0.08), L('#0f172a'), wx, 0.13, -0.38); w2.rotation.x = Math.PI / 2; g.add(w2); });
+    return registerEdible(place(g, x, z, rotY), 0.95, 1.25, 26, 2.6, 2);
+}
+function createBillboard(x, z, rotY = 0) {
+    const g = new THREE.Group();
+    g.add(M(Box(0.14, 4.2, 0.14), S('#64748b', 0.55, 0.35), -1.1, 2.1, 0), M(Box(0.14, 4.2, 0.14), S('#64748b', 0.55, 0.35), 1.1, 2.1, 0), M(Box(2.7, 1.55, 0.18), L('#e2e8f0'), 0, 4.1, 0), M(Box(2.45, 1.3, 0.08), B(pick(['#38bdf8', '#f97316', '#f43f5e', '#22c55e', '#a855f7'])), 0, 4.1, 0.1));
+    return registerEdible(place(g, x, z, rotY), 1.7, 4.9, 52, 5.2, 3);
+}
+function createFountain(x, z) {
+    const g = new THREE.Group();
+    g.add(M(Cyl(1.7, 1.95, 0.28, 24), S('#cbd5e1', 0.3, 0.5), 0, 0.14, 0), M(Cyl(1.3, 1.45, 0.16, 24), B('#7dd3fc'), 0, 0.25, 0), M(Cyl(0.22, 0.28, 1.2, 14), S('#94a3b8', 0.5, 0.35), 0, 0.78, 0), M(new THREE.SphereGeometry(0.2, 12, 10), B('#e0f2fe'), 0, 1.52, 0));
+    return registerEdible(place(g, x, z), 1.85, 1.7, 58, 5.8, 3);
+}
+function createPlayground(x, z, rotY = 0) {
+    const g = new THREE.Group();
+    g.add(M(Box(3.1, 0.12, 3.1), L('#f59e0b'), 0, 0.06, 0), M(Box(0.14, 1.7, 0.14), L('#ef4444'), -0.95, 0.92, -0.75), M(Box(0.14, 1.7, 0.14), L('#ef4444'), -0.2, 0.92, -0.75), M(Box(0.14, 1.7, 0.14), L('#3b82f6'), 0.55, 0.92, -0.75), M(Box(0.14, 1.7, 0.14), L('#3b82f6'), 1.3, 0.92, -0.75), M(Box(2.4, 0.1, 0.1), S('#64748b', 0.45, 0.35), 0.17, 1.72, -0.75), M(Box(0.55, 0.08, 0.24), L('#22c55e'), 0.17, 0.98, -0.2), M(Cyl(0.8, 0.8, 0.12, 18), L('#a855f7'), -0.95, 0.3, 0.75), M(Cyl(0.08, 0.08, 0.48, 10), S('#475569', 0.55, 0.3), -0.95, 0.3, 0.75));
+    return registerEdible(place(g, x, z, rotY), 1.95, 1.9, 60, 6.0, 3);
+}
+function createKiosk(x, z, rotY = 0) {
+    const g = new THREE.Group();
+    g.add(M(Box(2.0, 1.6, 1.8), L('#f8fafc'), 0, 0.9, 0), M(Box(2.15, 0.18, 1.95), L('#dc2626'), 0, 1.82, 0), M(Box(1.25, 0.9, 0.08), B('#bae6fd'), 0, 1.1, 0.94), M(Box(0.8, 0.16, 0.06), B('#fef08a'), 0, 1.88, 0.2));
+    return registerEdible(place(g, x, z, rotY), 1.35, 2.1, 40, 4.0, 2);
+}
 function createTree(x, z) {
     const g = new THREE.Group(), sc = 0.92 + Math.random() * 0.35, lm = L(pick(['#16a34a', '#15803d', '#4d7c0f', '#22c55e']));
     g.add(M(Cyl(0.26, 0.44, 2.1, 10), L('#78350f'), 0, 1.05, 0), M(new THREE.DodecahedronGeometry(1.45, 1), lm, 0, 2.6, 0),
@@ -583,9 +708,15 @@ function createVehicle(x, z, dirX, dirZ, variant = 'sedan') {
         let body = pick(['#ef4444', '#3b82f6', '#ffffff', '#f97316', '#8b5cf6', '#10b981']);
         if (variant === 'taxi') body = '#facc15';
         if (variant === 'police') body = '#1e293b';
+        if (variant === 'ambulance') body = '#f8fafc';
+        if (variant === 'van') body = '#0d9488';
+        if (variant === 'pickup') body = '#7c5d42';
         g.add(M(Box(1.76, 0.72, 3.5), S(body, 0.2, 0.3), 0, 0.58, 0), M(Box(1.48, 0.62, 1.9), glass, 0, 1.22, -0.15),
             M(Box(1.5, 0.12, 1.94), S(variant === 'police' ? '#ffffff' : body), 0, 1.56, -0.15));
         [-0.58, 0.58].forEach(lx => g.add(M(Box(0.32, 0.18, 0.08), B('#fef9c3'), lx, 0.68, 1.76), M(Box(0.32, 0.18, 0.08), B('#ef4444'), lx, 0.68, -1.76)));
+        if (variant === 'ambulance') {g.add(M(Box(1.48,.7,1.35),L('#f8fafc'),0,1.35,-.72),M(Box(.65,.18,.23),L('#2563eb'),0,1.82,.1),M(Box(.12,.45,.065),L('#dc2626'),0,1.15,-1.78),M(Box(.45,.12,.065),L('#dc2626'),0,1.15,-1.79));}
+        if (variant === 'van') g.add(M(Box(1.48,.75,1.5),L(body),0,1.31,-.67));
+        if (variant === 'pickup') g.add(M(Box(1.3,.12,.9),L('#3f4651'),0,.99,-1.12));
         if (variant === 'taxi') g.add(M(Box(0.65, 0.22, 0.26), B('#fef08a'), 0, 1.72, -0.15));
         if (variant === 'police') g.add(M(Box(0.35, 0.16, 0.22), B('#ef4444'), -0.22, 1.7, -0.15), M(Box(0.35, 0.16, 0.22), B('#3b82f6'), 0.22, 1.7, -0.15));
         [1.05, -1.05].forEach(pz => { wheel(-0.88, 0.36, pz, 0.36, 0.26); wheel(0.88, 0.36, pz, 0.36, 0.26); });
@@ -593,7 +724,10 @@ function createVehicle(x, z, dirX, dirZ, variant = 'sedan') {
     g.position.set(x, 0, z);
     g.rotation.y = Math.atan2(dirX, dirZ);
     const item = registerEdible(g, radius, height, points, xp, tier, 'vehicle');
-    vehicles.push({ item, dirX, dirZ, speed });
+    const v={item,dirX,dirZ,speed};
+    const key=`${dirX}:${dirZ}:${dirX?z:x}`;
+    if(!trafficLanes.has(key))trafficLanes.set(key,[]);
+    v.lane=trafficLanes.get(key);v.lane.push(v);vehicles.push(v);
 }
 function createHouse(x, z, rotY = 0) {
     const g = new THREE.Group();
@@ -626,123 +760,183 @@ function createBuilding(x, z, floors = 5) {
     return registerEdible(g, floors >= 6 ? 4.65 : 3.85, height, floors * 115, floors * 11, floors >= 6 ? 5 : 4);
 }
 
+/* ===================== NUEVOS MODELOS URBANOS ===================== */
+function createUrbanBuilding(x,z,kind='office',rot=0){
+    const g=new THREE.Group(), profiles={
+      office:[6.2,6.2,13,'#64748b','#67bce5'], apartment:[6.4,5.8,9,'#e6b98c','#b3dcf0'],
+      tower:[6.5,6.5,19,'#547491','#b5e2f5'], shop:[6.6,5.6,3.8,'#f3e6cc','#69b9d9'],
+      supermarket:[9.5,7.0,4.5,'#e7e8df','#64b4c7'], hospital:[8.6,6.5,7.5,'#f3f4f6','#6fb3d5'],
+      warehouse:[8.8,7.2,4.2,'#a8a29e','#94a3b8'], hotel:[6.6,6.3,12,'#d3a56d','#92c5dc'],
+      school:[8.3,6.2,4.5,'#f6cf84','#7ebbd8'], gas:[6.6,5.6,3.0,'#f8fafc','#99d3e8']};
+    const [w,d,h,c,glass]=profiles[kind]||profiles.office;
+    const wall=L(c), trim=L('#394c5d'), pane=L(glass), accent=L(pick(['#e23b25','#e8a12d','#277ca8','#16856b','#734ca1']));
+    g.add(M(Box(w,h,d),wall,0,h/2,0),M(Box(w+0.25,.25,d+.25),trim,0,h+.12,0));
+    const floors=Math.max(1,Math.floor(h/2.3));
+    for(let i=0;i<floors;i++){
+      const y=1.45+i*2.12;
+      for(let j=-1;j<=1;j++){
+        g.add(M(Box(w*.22,.95,.055),pane,j*w*.27,y,d/2+.035),M(Box(w*.22,.95,.055),pane,j*w*.27,y,-d/2-.035));
+        g.add(M(Box(.055,.95,d*.22),pane,w/2+.035,y,j*d*.27),M(Box(.055,.95,d*.22),pane,-w/2-.035,y,j*d*.27));
+      }
+      if(kind==='apartment'||kind==='hotel')g.add(M(Box(w*.91,.17,.62),trim,0,y-.65,d/2+.27));
+    }
+    g.add(M(Box(1.15,1.8,.1),trim,0,.92,d/2+.065));
+    if(['shop','supermarket','gas','school','hospital'].includes(kind)){
+      g.add(M(Box(w*.86,.55,.17),accent,0,h-.55,d/2+.12),M(Box(w*.92,.15,1.05),accent,0,2.65,d/2+.43));
+      for(let j=-1;j<=1;j++)g.add(M(Box(w*.22,1.45,.12),pane,j*w*.28,1.12,d/2+.08));
+      if(kind==='hospital')g.add(M(Box(.35,1.15,.18),L('#df2424'),0,h-.72,d/2+.22),M(Box(1.15,.35,.18),L('#df2424'),0,h-.72,d/2+.23));
+    }
+    if(kind==='warehouse'){
+       g.add(M(Box(w*.7,2.7,.16),trim,0,1.4,d/2+.08));
+       for(let j=0;j<6;j++)g.add(M(Box(w*.68,.07,.19),L('#bfc5c9'),0,.33+j*.39,d/2+.17));
+    }else if(kind==='tower'||kind==='office'){
+       g.add(M(Box(w*.58,1.15,d*.58),trim,0,h+.63,0),M(Cyl(.06,.09,1.9,6),L('#e2e8f0'),0,h+2,0));
+    }else g.add(M(Box(1.35,.45,.9),L('#94a3b8'),-w*.22,h+.35,-d*.2));
+    return registerEdible(place(g,x,z,rot),Math.hypot(w,d)*.5,h+2,Math.round(h*w*12),Math.round(h*w*1.1),h>12?5:4);
+}
+function createSmallProp(x,z,kind,rot=0){
+    const g=new THREE.Group(), metal=L('#566473'), dark=L('#263544');let r=.55,h=1,p=14,xp=1.6,t=1;
+    const b=(w,hh,d,c,xx=0,yy=0,zz=0)=>g.add(M(Box(w,hh,d),L(c),xx,yy,zz));
+    if(kind==='flower'){
+      b(.85,.38,.75,'#b46b40',0,.19);b(.7,.09,.61,'#67412e',0,.4);
+      for(let i=0;i<3;i++){const a=i*2.1,xx=Math.cos(a)*.23,zz=Math.sin(a)*.22;g.add(M(Cyl(.035,.045,.36,5),L('#208a40'),xx,.61,zz),M(new THREE.SphereGeometry(.14,7,5),L(pick(['#f43f5e','#ffce43','#e879f9','#ffffff'])),xx,.83,zz));}
+    }else if(kind==='crate'){
+      b(.82,.75,.82,'#bc8c55',0,.38);b(.86,.09,.86,'#895c38',0,.12);b(.86,.09,.86,'#895c38',0,.65);
+    }else if(kind==='barrier'){
+      r=.95;h=.95;p=22;xp=2.2;b(1.65,.35,.2,'#f28c27',0,.63);b(.12,.8,.45,'#566473',-.65,.4);b(.12,.8,.45,'#566473',.65,.4);b(.33,.35,.215,'#fff7dd',-.4,.63);b(.33,.35,.215,'#fff7dd',.4,.63);
+    }else if(kind==='sign'){
+      h=2.5;g.add(M(Cyl(.055,.075,2.25,7),metal,0,1.125,0));b(.68,.65,.09,pick(['#e62d2d','#347fd1','#f2c72d']),0,2.25);b(.34,.08,.10,'#ffffff',0,2.25,.05);
+    }else if(kind==='table'){
+      r=1.05;h=2.5;p=27;xp=2.7;t=2;g.add(M(Cyl(.08,.12,.85,8),metal,0,.43,0),M(Cyl(.75,.75,.12,12),L('#b78c61'),0,.85,0),M(Cyl(.04,.04,1.7,7),metal,0,1.4,0),M(new THREE.ConeGeometry(1.1,.45,10),L(pick(['#e83e31','#277cc8','#f7c948','#16a34a'])),0,2.38,0));
+    }else if(kind==='bike'){
+      r=.83;h=1.1;p=27;xp=2.7;for(const xx of [-.58,.58]){const wheel=M(new THREE.TorusGeometry(.34,.055,5,12),dark,xx,.37,0);g.add(wheel);}
+      const frame=M(Box(.9,.08,.075),L('#e23b25'),0,.65,0);frame.rotation.z=.2;g.add(frame);b(.07,.6,.07,'#596b76',.4,.7);b(.32,.08,.17,'#263544',-.2,.92);b(.1,.08,.35,'#263544',.48,1.04);
+    }else if(kind==='solar'){
+      r=1.25;h=1.6;p=33;xp=3.3;t=2;b(.12,1.0,.12,'#64748b',0,.5);const panel=M(Box(2,.1,1.2),L('#244c78'),0,1.22,0);panel.rotation.x=.38;g.add(panel);
+    }else if(kind==='statue'){
+      r=1.0;h=3.4;p=65;xp=6.5;t=3;b(1.6,.45,1.6,'#d5d4cc',0,.225);b(.96,.9,.96,'#a8ada9',0,.85);g.add(M(new THREE.DodecahedronGeometry(.72,0),L('#6d8b83'),0,2.02,0),M(new THREE.SphereGeometry(.37,9,7),L('#6d8b83'),0,2.86,0));
+    }else{
+      b(.7,1.02,.6,'#327e99',0,.51);b(.74,.13,.64,'#1d5469',0,1.04);b(.38,.13,.06,'#142d3b',0,.8,.32);
+    }
+    return registerEdible(place(g,x,z,rot),r,h,p,xp,t);
+}
+function createSportGoal(x,z,rot=0){
+    const g=new THREE.Group(), w=L('#f8fafc');g.add(M(Box(.13,2.1,.13),w,-1.5,1.05,0),M(Box(.13,2.1,.13),w,1.5,1.05,0),M(Box(3.1,.13,.13),w,0,2.1,0));
+    for(let i=-1.4;i<=1.41;i+=.35)g.add(M(Box(.027,2,.027),L('#b0c1c7'),i,1.0,-.55));
+    for(let y=.2;y<2;y+=.3)g.add(M(Box(2.9,.027,.027),L('#b0c1c7'),0,y,-.55));
+    return registerEdible(place(g,x,z,rot),1.65,2.2,47,4.7,2);
+}
 /* ===================== POBLAR CIUDAD ===================== */
 function populateCityObjects() {
-    edibles.forEach(e => scene.remove(e.mesh));
-    particles.forEach(p => scene.remove(p.mesh));
-    shockwaves.forEach(s => scene.remove(s.mesh));
-    edibles = []; vehicles = []; pedestrians = []; particles = []; shockwaves = [];
-
-    const inner = [-40, 0, 40];
-    inner.forEach((cx, ix) => inner.forEach((cz, iz) => {
-        if (cx === 0 && cz === 0) {
-            for (let a = 0; a < Math.PI * 2; a += Math.PI / 5) {
-                createTrafficCone(Math.cos(a) * 5.2, Math.sin(a) * 5.2);
-                createBush(Math.cos(a + 0.3) * 9.2, Math.sin(a + 0.3) * 9.2);
-            }
-            createHydrant(-6.5, 0); createHydrant(6.5, 0); createMailbox(0, -6.5, 0); createTrashCan(0, 6.5);
-            createParkBench(-8, -8, Math.PI / 4); createParkBench(8, -8, -Math.PI / 4);
-            createParkBench(-8, 8, 3 * Math.PI / 4); createParkBench(8, 8, -3 * Math.PI / 4);
-            createFoodCart(-11, 3, Math.PI / 2);
-            createTree(-11.5, -3); createTree(11.5, 0); createTree(0, -11.5); createTree(0, 11.5);
-            return;
-        }
-        const type = (ix + iz) % 3;
-        if (type === 0) {
-            createTree(cx - 7.5, cz - 7.5); createTree(cx + 7.5, cz - 7.5); createTree(cx - 7.5, cz + 7.5); createTree(cx + 7.5, cz + 7.5);
-            createFoodCart(cx, cz, 0); createParkBench(cx, cz - 5.2, 0); createParkBench(cx, cz + 5.2, Math.PI);
-            createBush(cx - 4.5, cz); createBush(cx + 4.5, cz); createTrashCan(cx - 11.5, cz - 11.5); createMailbox(cx + 11.5, cz + 11.5, Math.PI);
-        } else if (type === 1) {
-            createHouse(cx - 6.5, cz - 6.5, 0); createHouse(cx + 6.5, cz - 6.5, 0); createHouse(cx - 6.5, cz + 6.5, Math.PI);
-            createCornerCafe(cx + 6.5, cz + 6.5, Math.PI); createTree(cx, cz); createBush(cx - 11, cz);
-            createMailbox(cx + 12, cz - 12, -Math.PI / 2); createHydrant(cx - 12, cz + 12);
-        } else {
-            createBuilding(cx - 6.2, cz - 6.2, 4); createBuilding(cx + 6.2, cz + 6.2, 6);
-            createCornerCafe(cx + 6.5, cz - 6.5, -Math.PI / 2); createTree(cx - 6.5, cz + 6.5);
-            createTrafficCone(cx, cz + 11.5); createTrafficCone(cx + 2, cz + 11.5); createTrashCan(cx - 12, cz - 12);
-        }
+    edibles.forEach(disposeEdible);
+    particles.forEach(p=>{scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();});
+    shockwaves.forEach(p=>{scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();});
+    edibles=[];vehicles=[];pedestrians=[];particles=[];shockwaves=[];trafficLanes.clear();
+    hudClock=0;
+    const occupied=[];
+    const inStreet=(x,z,r)=>ROADS.some(v=>Math.abs(x-v)<5.5+r || Math.abs(z-v)<5.5+r);
+    const add=(x,z,r,fn,margin=.22,sidewalk=false)=>{
+      if(Math.abs(x)+r>89||Math.abs(z)+r>89)return false;
+      if(!sidewalk&&inStreet(x,z,r))return false;
+      if(Math.hypot(x,z)<r+2.35)return false;
+      if(occupied.some(p=>Math.hypot(p.x-x,p.z-z)<p.r+r+margin))return false;
+      const before=edibles.length;fn(x,z);const o=edibles[before];if(!o)return false;
+      occupied.push({x,z,r:Math.max(r,o.radius)});return true;
+    };
+    const R=()=>Math.floor(Math.random()*4)*Math.PI/2;
+    const small=(x,z,k)=>add(x,z,k==='table'?1.12:k==='bike'?.9:k==='barrier'||k==='statue'?1.05:k==='solar'?1.3:.6,(a,b)=>createSmallProp(a,b,k,R()));
+    const tree=(x,z)=>add(x,z,2.05,createTree);
+    const urban=(x,z,k,r)=>add(x,z,r,(a,b)=>createUrbanBuilding(a,b,k,R()));
+    const house=(x,z)=>add(x,z,3.3,(a,b)=>createHouse(a,b,R()));
+    const bench=(x,z)=>add(x,z,1.1,(a,b)=>createParkBench(a,b,R()));
+    const fountain=(x,z)=>add(x,z,1.95,createFountain);
+    for(let ix=0;ix<5;ix++)for(let iz=0;iz<5;iz++){
+      const x=BLOCKS[ix],z=BLOCKS[iz],k=DISTRICTS[iz][ix];
+      const wx=ix===0||ix===4?7.5:8.3,wz=iz===0||iz===4?7.5:8.3;
+      const corners=[[-wx,-wz],[wx,-wz],[-wx,wz],[wx,wz]];
+      if(k==='residencial'){
+        corners.forEach(([a,b])=>house(x+a,z+b));
+        urban(x,z,'apartment',4.5);tree(x-wx,z);tree(x+wx,z);
+        small(x,z-wz,'bike');small(x,z+wz,'flower');
+      }else if(k==='parque'){
+        corners.forEach(([a,b])=>tree(x+a,z+b));
+        fountain(x,z);add(x-5,z,2.1,(a,b)=>createPlayground(a,b));
+        bench(x+5,z);bench(x,z-5);bench(x,z+5);small(x+4,z+4,'table');small(x-4,z-4,'flower');
+      }else if(k==='plaza'){
+        // Punto de inicio libre para que el jugador nunca nazca dentro de un objeto.
+        corners.forEach(([a,b])=>tree(x+a,z+b));
+        for(let j=0;j<12;j++){const a=j*Math.PI/6;add(Math.cos(a)*5.4,Math.sin(a)*5.4,.5,createTrafficCone,.15);}
+        for(let j=0;j<8;j++){const a=j*Math.PI/4;small(Math.cos(a)*9.1,Math.sin(a)*9.1,'flower');}
+        fountain(x-7,z);small(x+7,z,'statue');bench(x,z-10);bench(x,z+10);
+        add(x-10,z+3,1.3,(a,b)=>createFoodCart(a,b));add(x+10,z-3,1.4,(a,b)=>createKiosk(a,b));
+      }else if(k==='comercial'){
+        urban(x-6.9,z-6.3,'shop',4.5);urban(x+6.5,z-6.3,'supermarket',6.0);
+        add(x-7,z+7,3.3,(a,b)=>createCornerCafe(a,b));urban(x+6,z+6,'hotel',4.8);
+        small(x,z,'table');small(x,z+4,'bike');add(x,z-12,1.4,(a,b)=>createKiosk(a,b));
+      }else if(k==='centro'){
+        urban(x-7.0,z-7.0,'tower',4.9);urban(x+7,z-7,'office',4.5);
+        urban(x-7,z+7,'hotel',4.8);urban(x+7,z+7,ix===2?'hospital':'apartment',ix===2?5.5:4.5);
+        fountain(x,z);small(x+1,z+4,'statue');
+      }else if(k==='industrial'){
+        urban(x,z-5,'warehouse',5.8);urban(x-6,z+6,'gas',4.5);urban(x+6,z+6,'shop',4.5);
+        for(let j=-1;j<=1;j++){small(x+j*2,z+1.8,'crate');small(x+j*2,z-11,'barrier');}
+        add(x+8,z,1.0,(a,b)=>createDumpster(a,b));small(x-8,z,'solar');
+      }else if(k==='deportivo'){
+        add(x,z-wz,1.7,(a,b)=>createSportGoal(a,b));add(x,z+wz,1.7,(a,b)=>createSportGoal(a,b,Math.PI));
+        tree(x-wx,z);tree(x+wx,z);add(x-wx,z+wz,2.05,(a,b)=>createPlayground(a,b));
+        bench(x+wx,z+wz);small(x+wx,z-wz,'table');
+      }
+      // Mobiliario denso distribuido por cada manzana, sin bloquear avenidas.
+      const bx=ix===0||ix===4?8.4:12.3,bz=iz===0||iz===4?8.4:12.3;
+      const pool=k==='parque'||k==='plaza'||k==='deportivo'?['flower','flower','bike','table','sign','bin']:k==='industrial'?['crate','crate','barrier','sign','solar','bin']:['flower','bike','sign','bin','crate','table'];
+      for(let i=0;i<170;i++){
+        const a=x+(Math.random()*2-1)*bx, b=z+(Math.random()*2-1)*bz;
+        const q=Math.random();
+        if(q<.12&&k!=='deportivo')tree(a,b);
+        else if(q<.24)add(a,b,.82,createBush);
+        else if(q<.29)bench(a,b);
+        else if(q<.34)add(a,b,.48,createHydrant);
+        else if(q<.39)add(a,b,.5,createTrashCan);
+        else small(a,b,pick(pool));
+        // Límite total por manzana para mantener un número controlado de mallas.
+        if(occupied.filter(o=>Math.abs(o.x-x)<bx+1&&Math.abs(o.z-z)<bz+1).length>= (MOBILE?34:44))break;
+      }
+    }
+    // Equipamiento de las cuatro avenidas y de las calles perpendiculares.
+    ROADS.forEach(rx=>ROADS.forEach(rz=>{
+      for(const [a,b] of [[1,1],[-1,-1]])add(rx+a*6.55,rz+b*6.55,.65,(x,z)=>createTrafficLight(x,z,a===1?0:Math.PI),.1,true);
     }));
-
-    [-77, -40, 0, 40, 77].forEach(ox => [-77, -40, 0, 40, 77].forEach(oz => {
-        if (Math.abs(ox) < 70 && Math.abs(oz) < 70) return;
-        const r = Math.random();
-        if (r < 0.35) { createBuilding(ox, oz, Math.random() > 0.45 ? 7 : 5); createHydrant(ox + 6, oz + 6); }
-        else if (r < 0.7) { createHouse(ox - 2.5, oz, Math.PI / 2); createTree(ox + 5.5, oz - 4); createBush(ox + 4.5, oz + 5); }
-        else { createTree(ox - 4.5, oz - 4.5); createTree(ox + 4.5, oz + 4.5); createFoodCart(ox, oz, Math.PI / 4); createMailbox(ox - 6, oz + 5, 0); }
-    }));
-
-    ROADS.forEach(rc => {
-        ROADS.forEach(rc2 => createTrafficLight(rc + 6.2, rc2 + 6.2, 0));
-        for (let p = -74; p <= 74; p += 18) {
-            if (ROADS.some(c => Math.abs(p - c) < 8.5)) continue;
-            createStreetLamp(rc + 6.4, p, Math.PI);
-            createTrafficCone(rc - 6.4, p + 3);
-            if (Math.random() > 0.45) createTrashCan(rc - 6.4, p - 4);
-            if (Math.random() > 0.4) createPedestrian(rc + 6.8, p - 5);
-        }
-    });
-
-    const variants = ['sedan', 'taxi', 'police', 'bus', 'truck'];
-    ROADS.forEach((rc, i) => {
-        createVehicle(-52 + i * 16, rc + 2.3, 1, 0, variants[i % 5]);
-        createVehicle(48 - i * 14, rc - 2.3, -1, 0, variants[(i + 1) % 3]);
-        createVehicle(rc - 2.3, -46 + i * 15, 0, 1, variants[(i + 2) % 3]);
-        createVehicle(rc + 2.3, 52 - i * 16, 0, -1, i === 1 ? 'bus' : 'truck');
-    });
-
-    populateFiller();
-
-    totalObjectsCount = edibles.length;
-    eatenObjectsCount = 0;
-    updateScoreUI();
-}
-
-/* Relleno automático: llena huecos vacíos del mapa sin solaparse ni tapar calles */
-function populateFiller() {
-    const onRoad = (x, z) => ROADS.some(r => Math.abs(x - r) < 9 || Math.abs(z - r) < 9);
-    const placed = edibles.map(e => ({ x: e.mesh.position.x, z: e.mesh.position.z, r: e.radius }));
-    const R4 = () => Math.floor(Math.random() * 4) * Math.PI / 2;
-    const types = [
-        { w: 2.5, r: 1.8, fn: (x, z) => createTree(x, z) },
-        { w: 2.0, r: 0.9, fn: (x, z) => createBush(x, z) },
-        { w: 1.5, r: 0.5, fn: (x, z) => createTrafficCone(x, z) },
-        { w: 1.0, r: 0.5, fn: (x, z) => createHydrant(x, z) },
-        { w: 1.0, r: 0.6, fn: (x, z) => createMailbox(x, z, Math.random() * 6.28) },
-        { w: 1.0, r: 0.5, fn: (x, z) => createTrashCan(x, z) },
-        { w: 1.0, r: 1.1, fn: (x, z) => createParkBench(x, z, Math.random() * 6.28) },
-        { w: 0.8, r: 0.7, fn: (x, z) => createStreetLamp(x, z, Math.random() * 6.28) },
-        { w: 0.6, r: 1.3, fn: (x, z) => createFoodCart(x, z, Math.random() * 6.28) },
-        { w: 1.2, r: 3.2, fn: (x, z) => createHouse(x, z, R4()) },
-        { w: 0.5, r: 3.3, fn: (x, z) => createCornerCafe(x, z, R4()) },
-        { w: 1.0, r: 4.0, fn: (x, z) => createBuilding(x, z, 4 + Math.floor(Math.random() * 2)) },
-        { w: 0.5, r: 5.0, fn: (x, z) => createBuilding(x, z, 7) }
-    ];
-    const total = types.reduce((s, t) => s + t.w, 0);
-    const choose = () => { let n = Math.random() * total; for (const t of types) { if ((n -= t.w) <= 0) return t; } return types[0]; };
-
-    let count = 0;
-    for (let i = 0; i < 1600 && count < 240; i++) {
-        const t = choose();
-        const x = (Math.random() - 0.5) * 168, z = (Math.random() - 0.5) * 168;
-        if (onRoad(x, z) || (Math.abs(x) < 14 && Math.abs(z) < 14)) continue;
-        if (placed.some(p => Math.hypot(p.x - x, p.z - z) < p.r + t.r + 0.7)) continue;
-        t.fn(x, z);
-        placed.push({ x, z, r: t.r });
-        count++;
+    for(const road of ROADS)for(const side of [-1,1])for(let p=-81;p<=81;p+=8.3){
+      if(ROADS.some(r=>Math.abs(p-r)<7.4))continue;
+      const off=road+side*6.55;
+      add(off,p,.68,(x,z)=>createStreetLamp(x,z,side===1?Math.PI:0),.12,true);
+      add(p,off,.68,(x,z)=>createStreetLamp(x,z,side===1?-Math.PI/2:Math.PI/2),.12,true);
+      if(Math.random()<.7)add(off,p+2.6,.5,createTrashCan,.12,true);
+      if(Math.random()<.7)add(p+2.6,off,.55,(x,z)=>createMailbox(x,z),.12,true);
+      if(Math.random()<.24)add(off+side*1.5,p+3.9,1.4,(x,z)=>createBusStop(x,z,Math.PI/2),.15,true);
+      if(Math.random()<.24)add(p+3.9,off+side*1.5,1.4,(x,z)=>createBusStop(x,z),.15,true);
     }
-    for (let i = 0; i < 22; i++) {
-        const rc = pick(ROADS), off = (Math.random() > 0.5 ? 1 : -1) * 6.8, p = (Math.random() - 0.5) * 150;
-        if (Math.random() > 0.5) createPedestrian(rc + off, p); else createPedestrian(p, rc + off);
+    // Tráfico con separación inicial uniforme; carriles opuestos y velocidades diversas.
+    const variants=['sedan','taxi','police','bus','truck','ambulance','van','pickup'];
+    const perLane=MOBILE?4:6;
+    for(const road of ROADS)for(const dir of [-1,1])for(let i=0;i<perLane;i++){
+      const p=-81+(i+.25)*162/perLane+(Math.random()-.5)*4;
+      createVehicle(p,road+dir*2.35,dir,0,pick(variants));
+      createVehicle(road-dir*2.35,p,0,dir,pick(variants));
     }
-    const vv = ['sedan', 'taxi', 'police', 'sedan', 'bus', 'truck'];
-    for (let i = 0; i < 10; i++) {
-        const rc = pick(ROADS), dir = Math.random() > 0.5 ? 1 : -1, p = (Math.random() - 0.5) * 160, v = pick(vv);
-        if (Math.random() > 0.5) createVehicle(p, rc + dir * 2.3, dir, 0, v); else createVehicle(rc - dir * 2.3, p, 0, dir, v);
+    // Peatones en las aceras, no atraviesan edificios. Caminan en ambos sentidos.
+    const people=MOBILE?72:112;
+    for(let i=0;i<people;i++){
+      const road=ROADS[i%4],side=Math.floor(i/4)%2?1:-1,off=road+side*6.8,p=-83+Math.random()*166,vertical=i%3!==0;
+      createPedestrian(vertical?off:p,vertical?p:off);
+      const ped=pedestrians[pedestrians.length-1];ped.walkAxis=vertical?'z':'x';ped.walkDir=Math.random()<.5?-1:1;
     }
+    totalObjectsCount=edibles.length;eatenObjectsCount=0;updateScoreUI();
 }
 
 /* ===================== PARTÍCULAS Y TEXTOS ===================== */
 function spawnEatParticles(x, z, colorHex = '#fde047', count = 6) {
+    if(particles.length>100)return; if(MOBILE)count=Math.min(count,5);
     const geo = new THREE.BoxGeometry(0.32, 0.32, 0.32), mat = new THREE.MeshBasicMaterial({ color: colorHex });
     for (let i = 0; i < count; i++) {
         const mesh = new THREE.Mesh(geo, mat);
@@ -997,7 +1191,14 @@ function updateSimulation(dt) {
     vehicles.forEach(v => {
         if (v.item.state !== 'IDLE') return;
         const p = v.item.mesh.position;
-        p.x += v.dirX * v.speed * dt; p.z += v.dirZ * v.speed * dt;
+        let speed=v.speed;
+        // Mantiene separación entre vehículos del mismo carril.
+        for(const other of v.lane){if(other===v||other.item.state!=='IDLE'||other.dirX!==v.dirX||other.dirZ!==v.dirZ)continue;
+          const q=other.item.mesh.position,dx=q.x-p.x,dz=q.z-p.z;
+          const ahead=dx*v.dirX+dz*v.dirZ, lateral=Math.abs(dx*v.dirZ-dz*v.dirX);
+          if(lateral<.4&&ahead>0&&ahead<7.2)speed=Math.min(speed,other.speed*Math.max(.12,(ahead-3.5)/3.7));
+        }
+        p.x += v.dirX * speed * dt; p.z += v.dirZ * speed * dt;
         if (p.x > CITY_LIMIT - 4) p.x = -CITY_LIMIT + 4;
         if (p.x < -CITY_LIMIT + 4) p.x = CITY_LIMIT - 4;
         if (p.z > CITY_LIMIT - 4) p.z = -CITY_LIMIT + 4;
@@ -1006,13 +1207,18 @@ function updateSimulation(dt) {
 
     pedestrians.forEach(p => {
         if (p.item.state !== 'IDLE') return;
-        p.turnTimer -= dt;
-        if (p.turnTimer <= 0) { p.angle += (Math.random() - 0.5) * Math.PI; p.turnTimer = 2 + Math.random() * 3; }
-        const pos = p.item.mesh.position;
-        const nx = pos.x + Math.cos(p.angle) * p.speed * dt, nz = pos.z + Math.sin(p.angle) * p.speed * dt;
-        if (Math.abs(nx) < CITY_LIMIT - 5 && Math.abs(nz) < CITY_LIMIT - 5) {
-            pos.x = nx; pos.z = nz; p.item.mesh.rotation.y = -p.angle + Math.PI / 2;
-        } else p.angle += Math.PI;
+        const pos=p.item.mesh.position;
+        if(p.walkAxis){
+            pos[p.walkAxis]+=p.walkDir*p.speed*dt;
+            if(pos[p.walkAxis]>84||pos[p.walkAxis]<-84){pos[p.walkAxis]=Math.max(-84,Math.min(84,pos[p.walkAxis]));p.walkDir*=-1;}
+            p.item.mesh.rotation.y=p.walkAxis==='x'?(p.walkDir>0?Math.PI/2:-Math.PI/2):(p.walkDir>0?0:Math.PI);
+        }else{
+            p.turnTimer-=dt;if(p.turnTimer<=0){p.angle+=(Math.random()-.5)*Math.PI;p.turnTimer=2+Math.random()*3;}
+            const nx=pos.x+Math.cos(p.angle)*p.speed*dt,nz=pos.z+Math.sin(p.angle)*p.speed*dt;
+            if(Math.abs(nx)<85&&Math.abs(nz)<85){pos.x=nx;pos.z=nz;p.item.mesh.rotation.y=-p.angle+Math.PI/2;}else p.angle+=Math.PI;
+        }
+        // Animar extremidades solamente cerca de la cámara.
+        if(Math.abs(pos.x-playerHole.x)>48+playerHole.radius*2||Math.abs(pos.z-playerHole.z)>48+playerHole.radius*2)return;
         p.walkPhase += dt * 11;
         const sw = Math.sin(p.walkPhase) * 0.55;
         p.leftLeg.rotation.x = sw; p.rightLeg.rotation.x = -sw; p.leftArm.rotation.x = -sw * 0.8; p.rightArm.rotation.x = sw * 0.8;
@@ -1027,18 +1233,20 @@ function updateSimulation(dt) {
             let by = null, nearBig = false;
             for (const h of holes) {
                 if (h.isRespawning) continue;
-                const dist = Math.hypot(h.x - pos.x, h.z - pos.z);
+                const dx=h.x-pos.x,dz=h.z-pos.z, reach=h.radius+obj.radius*.65;
+                if(Math.abs(dx)>reach||Math.abs(dz)>reach)continue;
+                const dist = Math.sqrt(dx*dx+dz*dz);
                 const can = h.radius >= obj.radius * 0.88;
                 if (can && dist < h.radius * 0.9) { by = h; break; }
                 else if (!can && dist < h.radius + obj.radius * 0.65) nearBig = true;
             }
             if (by) {
-                obj.state = 'FALLING'; obj.targetHole = by; obj.fallProgress = 0; obj.vy = -1.2;
+                obj.state = 'FALLING'; obj.targetHole = by; obj.fallProgress = 0; obj.vy = -1.2; obj.originalScale=obj.mesh.scale.x;
                 const to = new THREE.Vector3(by.x - pos.x, 0, by.z - pos.z).normalize();
                 obj.tiltAxis.set(to.z, 0, -to.x).normalize();
                 if (obj.tiltAxis.lengthSq() < 0.01) obj.tiltAxis.set(1, 0, 0);
                 obj.mesh.traverse(c => {
-                    if (c.isMesh) { c.renderOrder = 3; c.material = applyInsideStencil(c.material.clone()); }
+                    if (c.isMesh) { c.renderOrder = 3; c.material = materialForFall(c.material); c.castShadow = false; }
                 });
                 eatenObjectsCount++;
                 if (by.isPlayer) { sound.playEat(obj.tier); spawnEatParticles(pos.x, pos.z, by.color); }
@@ -1059,8 +1267,8 @@ function updateSimulation(dt) {
             obj.vy -= 36 * dt;
             pos.y += obj.vy * dt;
             obj.mesh.rotateOnWorldAxis(obj.tiltAxis, dt * 3.4);
-            obj.mesh.scale.setScalar(Math.max(0.15, 1 - obj.fallProgress * 0.45));
-            if (pos.y < -(obj.height + 5.5) || obj.fallProgress >= 1.25) { obj.state = 'EATEN'; obj.mesh.visible = false; }
+            obj.mesh.scale.setScalar(obj.originalScale*Math.max(0.15, 1 - obj.fallProgress * 0.45));
+            if (pos.y < -(obj.height + 5.5) || obj.fallProgress >= 1.25) { obj.state = 'EATEN'; obj.mesh.visible = false; scene.remove(obj.mesh); }
         }
     }
 
@@ -1069,7 +1277,7 @@ function updateSimulation(dt) {
         p.life -= dt; p.vy -= 18 * dt;
         p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
         p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.8));
-        if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+        if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); if(!particles.some(q=>q.mesh.geometry===p.mesh.geometry)){p.mesh.geometry.dispose();p.mesh.material.dispose();} }
     }
     for (let i = shockwaves.length - 1; i >= 0; i--) {
         const sw = shockwaves[i];
@@ -1077,7 +1285,7 @@ function updateSimulation(dt) {
         const pr = 1 - sw.life / sw.maxLife;
         sw.mesh.scale.setScalar(sw.baseScale * (1 + pr * 0.85));
         sw.mesh.material.opacity = (1 - pr) * 0.85;
-        if (sw.life <= 0) { scene.remove(sw.mesh); shockwaves.splice(i, 1); }
+        if (sw.life <= 0) { scene.remove(sw.mesh); sw.mesh.geometry.dispose();sw.mesh.material.dispose();shockwaves.splice(i, 1); }
     }
 
     const camH = 19.5 + playerHole.radius * 4.3, camZ = 17.5 + playerHole.radius * 3.7;
@@ -1090,8 +1298,7 @@ function updateSimulation(dt) {
 
     updateHoleHud();
     updateAIHuds();
-    updateLeaderboardUI();
-    drawMinimap();
+    hudClock+=dt; if(hudClock>=.14){hudClock=0;updateLeaderboardUI();drawMinimap();}
 
     if (eatenObjectsCount >= totalObjectsCount) endGame('¡CIUDAD DEVORADA AL 100%!');
 }
@@ -1132,8 +1339,8 @@ function updateTimerUI() {
 function startNewGame() {
     sound.init();
     timeRemaining = GAME_DURATION;
-    initHoles();
-    populateCityObjects();
+    if(gameState!=='START'){initHoles();populateCityObjects();}
+    else {camera.position.set(0,27,24);camera.lookAt(0,0,0);playerHole.vx=playerHole.vz=0;}
     updateTimerUI(); updateHoleHud(); updateLeaderboardUI();
     ['start-screen', 'pause-screen', 'gameover-screen'].forEach(id => $(id).classList.add('hidden'));
     holeHud.style.opacity = '1';
@@ -1205,6 +1412,17 @@ function animate(now) {
         if (playerHole && playerHole.rainbow) updateRainbow(playerHole, now);
     }
     renderer.render(scene, camera);
+    // Ajuste automático de resolución sin cambiar cantidad de objetos ni reglas.
+    if(gameState==='PLAYING'){
+        frameCount++;frameElapsed+=dt;qualityClock+=dt;
+        if(qualityClock>=3){
+            const fps=frameCount/Math.max(.01,frameElapsed);let next=QUALITY.pixelRatio;
+            if(fps<36)next=Math.max(QUALITY.minRatio,next-.12);
+            else if(fps>54)next=Math.min(QUALITY.maxRatio,next+.08);
+            if(Math.abs(next-QUALITY.pixelRatio)>.03){QUALITY.pixelRatio=next;renderer.setPixelRatio(next);}
+            frameCount=0;frameElapsed=0;qualityClock=0;
+        }
+    }
 }
 
 window.onload = function () {
