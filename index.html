@@ -59,6 +59,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .btn-arcade { transition: transform .1s ease, box-shadow .1s ease; }
 .btn-arcade:active { transform: translateY(4px); box-shadow: 0 2px 0 #1e293b !important; }
 #minimap { position: absolute; right: 12px; top: calc(max(0.75rem, env(safe-area-inset-top)) + 54px); width: 86px; height: 86px; border-radius: 14px; border: 3px solid rgba(255,255,255,.6); background: rgba(15,23,42,.45); z-index: 20; pointer-events: none; }
+.rainbow-bg { background: conic-gradient(#ef4444, #f97316, #facc15, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444); }
 </style>
 </head>
 <body>
@@ -115,12 +116,14 @@ canvas { display: block; width: 100%; height: 100%; }
             <p class="text-slate-600 text-sm sm:text-base mb-4 leading-snug">Toca y arrastra en cualquier parte de la pantalla para mover tu agujero. ¡Llena tu barra para crecer y trágate a los 3 rivales!</p>
             <div class="mb-5">
                 <p class="text-slate-700 font-bold text-xs uppercase tracking-wider mb-2">Color de tu agujero</p>
-                <div class="flex justify-center gap-3">
-                    <button data-color="#3b82f6" data-emissive="#1d4ed8" class="color-btn w-10 h-10 rounded-full bg-blue-500 border-4 border-slate-900 scale-110 shadow-md transition-transform cursor-pointer" aria-label="Azul"></button>
-                    <button data-color="#06b6d4" data-emissive="#0e7490" class="color-btn w-10 h-10 rounded-full bg-cyan-500 border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Cian"></button>
-                    <button data-color="#f97316" data-emissive="#c2410c" class="color-btn w-10 h-10 rounded-full bg-orange-500 border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Naranja"></button>
-                    <button data-color="#ec4899" data-emissive="#be185d" class="color-btn w-10 h-10 rounded-full bg-pink-500 border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Rosa"></button>
-                    <button data-color="#eab308" data-emissive="#a16207" class="color-btn w-10 h-10 rounded-full bg-yellow-500 border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Amarillo"></button>
+                <div class="flex flex-wrap justify-center gap-2.5" id="color-selector">
+                    <button data-color="#ef4444" data-emissive="#b91c1c" style="background:#ef4444" class="color-btn w-9 h-9 rounded-full border-4 border-slate-900 scale-110 shadow-md transition-transform cursor-pointer" aria-label="Rojo"></button>
+                    <button data-color="#111827" data-emissive="#000000" data-swirl="#9ca3af" style="background:#111827" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Negro"></button>
+                    <button data-color="#facc15" data-emissive="#a16207" style="background:#facc15" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Amarillo"></button>
+                    <button data-color="#22c55e" data-emissive="#15803d" style="background:#22c55e" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Verde"></button>
+                    <button data-color="#d4af37" data-emissive="#8a6d00" style="background:linear-gradient(135deg,#fde68a,#d4af37 50%,#8a6d00)" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Dorado"></button>
+                    <button data-color="#f8fafc" data-emissive="#94a3b8" style="background:#f8fafc" class="color-btn w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Blanco"></button>
+                    <button data-rainbow="1" data-color="#ef4444" data-emissive="#b91c1c" class="color-btn rainbow-bg w-9 h-9 rounded-full border-4 border-white shadow-md transition-transform cursor-pointer" aria-label="Arcoíris"></button>
                 </div>
             </div>
             <div class="flex flex-col gap-2.5">
@@ -225,12 +228,13 @@ class SoundManager {
 const sound = new SoundManager();
 
 /* ===================== VARIABLES GLOBALES ===================== */
-const GAME_DURATION = 600;
+const GAME_DURATION = 120;   // segundos de partida
 const CITY_LIMIT = 90;
 const ROADS = [-60, -20, 20, 60];
 
 let scene, camera, renderer;
-let rimColorHex = '#3b82f6', rimEmissiveHex = '#1d4ed8';
+// Color elegido por el jugador (por defecto: rojo)
+let rimColorHex = '#ef4444', rimEmissiveHex = '#b91c1c', rimSwirlHex = '#ef4444', rainbowMode = false;
 let gameState = 'START';
 let timeRemaining = GAME_DURATION;
 let lastFrameTime = 0;
@@ -304,12 +308,13 @@ function initThree() {
 }
 
 /* ===================== AGUJERO NEGRO ===================== */
-function makeSwirlTexture(color) {
+// El remolino se dibuja en BLANCO y se tiñe con material.color (así se puede cambiar de color al instante, incluso en arcoíris)
+function makeSwirlTexture() {
     const c = document.createElement('canvas');
     c.width = c.height = 256;
     const g = c.getContext('2d');
     g.translate(128, 128);
-    g.strokeStyle = color; g.shadowColor = color; g.shadowBlur = 14; g.lineCap = 'round';
+    g.strokeStyle = '#ffffff'; g.shadowColor = '#ffffff'; g.shadowBlur = 14; g.lineCap = 'round';
     for (let arm = 0; arm < 4; arm++) {
         g.globalAlpha = 0.85; g.lineWidth = 7;
         g.beginPath();
@@ -330,9 +335,11 @@ function makeSwirlTexture(color) {
     g.fillRect(0, 0, 256, 256);
     return new THREE.CanvasTexture(c);
 }
+let sharedSwirlTexture = null;
 
 function createHoleEntity(cfg) {
     const group = new THREE.Group();
+    if (!sharedSwirlTexture) sharedSwirlTexture = makeSwirlTexture();
 
     // 1. Máscara stencil: marca el círculo (ref=1) sin pintar color
     const maskGeo = new THREE.CircleGeometry(0.98, 48); maskGeo.rotateX(-Math.PI / 2);
@@ -361,9 +368,9 @@ function createHoleEntity(cfg) {
     const aura = M(ageo, new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.25 }), 0, 0.026, 0);
     aura.renderOrder = 4; group.add(aura);
 
-    // 5. Disco de acreción con remolino brillante
+    // 5. Disco de acreción con remolino brillante (tinte = cfg.swirl o el color principal)
     const sgeo = new THREE.PlaneGeometry(3.9, 3.9); sgeo.rotateX(-Math.PI / 2);
-    const swirl = M(sgeo, new THREE.MeshBasicMaterial({ map: makeSwirlTexture(cfg.color), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0.08, 0);
+    const swirl = M(sgeo, new THREE.MeshBasicMaterial({ map: sharedSwirlTexture, color: cfg.swirl || cfg.color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0.08, 0);
     swirl.renderOrder = 5; group.add(swirl);
 
     group.position.set(cfg.x, 0, cfg.z);
@@ -384,6 +391,7 @@ function createHoleEntity(cfg) {
 
     return {
         id: cfg.id, name: cfg.name, isPlayer: cfg.isPlayer, color: cfg.color, emissive: cfg.emissive,
+        rainbow: !!cfg.rainbow,
         growthMultiplier: cfg.growthMultiplier, group, rimMesh: rim, swirlMesh: swirl, domLabel, domIndicator,
         x: cfg.x, z: cfg.z, vx: 0, vz: 0,
         radius: 1.85, prevLevelRadius: 1.85, targetRadius: 1.85, burstTimer: 0, burstDuration: 0.65,
@@ -400,30 +408,45 @@ function initHoles() {
         if (h.domIndicator) h.domIndicator.remove();
     });
     holes = [];
-    playerHole = createHoleEntity({ id: 'player', name: 'Tú', isPlayer: true, color: rimColorHex, emissive: rimEmissiveHex, growthMultiplier: 1.0, x: 0, z: 0 });
+    playerHole = createHoleEntity({
+        id: 'player', name: 'Tú', isPlayer: true,
+        color: rimColorHex, emissive: rimEmissiveHex, swirl: rimSwirlHex, rainbow: rainbowMode,
+        growthMultiplier: 1.0, x: 0, z: 0
+    });
     holes.push(playerHole);
+    // Rivales con colores que NO están disponibles para el jugador (azul, cian, morado)
     [
-        { id: 'ai_1', name: 'Rex', color: '#ef4444', emissive: '#b91c1c', x: -42, z: -42 },
-        { id: 'ai_2', name: 'Viper', color: '#10b981', emissive: '#047857', x: 42, z: -42 },
+        { id: 'ai_1', name: 'Rex', color: '#3b82f6', emissive: '#1d4ed8', x: -42, z: -42 },
+        { id: 'ai_2', name: 'Viper', color: '#06b6d4', emissive: '#0e7490', x: 42, z: -42 },
         { id: 'ai_3', name: 'Nova', color: '#a855f7', emissive: '#7e22ce', x: 42, z: 42 }
     ].forEach(c => holes.push(createHoleEntity({ ...c, isPlayer: false, growthMultiplier: 0.5 })));
 }
 
-function updatePlayerHoleColor(color, emissive) {
-    rimColorHex = color; rimEmissiveHex = emissive;
+function updatePlayerHoleColor(color, emissive, swirl, rainbow) {
+    rimColorHex = color; rimEmissiveHex = emissive; rimSwirlHex = swirl || color; rainbowMode = !!rainbow;
     if (!playerHole) return;
-    playerHole.color = color; playerHole.emissive = emissive;
+    playerHole.color = color; playerHole.emissive = emissive; playerHole.rainbow = rainbowMode;
     playerHole.rimMesh.material.color.set(color);
     playerHole.rimMesh.material.emissive.set(emissive);
-    playerHole.swirlMesh.material.map.dispose();
-    playerHole.swirlMesh.material.map = makeSwirlTexture(color);
-    playerHole.swirlMesh.material.needsUpdate = true;
+    playerHole.swirlMesh.material.color.set(rimSwirlHex);
+}
+
+// Ciclo de colores del arcoíris (se llama cada frame si el jugador lo eligió)
+const _rb = new THREE.Color();
+function updateRainbow(h, nowMs) {
+    const hue = (nowMs * 0.00035) % 1;
+    _rb.setHSL(hue, 0.95, 0.55);
+    h.rimMesh.material.color.copy(_rb);
+    h.swirlMesh.material.color.copy(_rb);
+    h.color = '#' + _rb.getHexString();
+    _rb.setHSL(hue, 0.95, 0.3);
+    h.rimMesh.material.emissive.copy(_rb);
 }
 
 /* ===================== CIUDAD: SUELO, CALLES Y MURO ===================== */
 function buildCityEnvironment() {
     const city = new THREE.Group();
-    const add = (mesh, y) => { mesh.renderOrder = 2; mesh.receiveShadow = true; city.add(mesh); return mesh; };
+    const add = mesh => { mesh.renderOrder = 2; mesh.receiveShadow = true; city.add(mesh); return mesh; };
 
     const gg = new THREE.PlaneGeometry(260, 260); gg.rotateX(-Math.PI / 2);
     add(M(gg, applyGroundStencil(new THREE.MeshLambertMaterial({ color: '#84cc16' }))));
@@ -817,7 +840,7 @@ function drawMinimap() {
 /* ===================== CONTROLES (joystick flotante que sigue al dedo) ===================== */
 function setupControls() {
     const maxRadius = 58;     // recorrido del joystick
-    const fullAt = 0.78;      // velocidad máxima al 78% del recorrido (no hace falta llegar al borde)
+    const fullAt = 0.78;      // velocidad máxima al 78% del recorrido
     const deadzone = 0.05;
 
     function handleStart(x, y) {
@@ -832,7 +855,6 @@ function setupControls() {
         let rx = x - input.originX, ry = y - input.originY;
         let dist = Math.hypot(rx, ry);
         const angle = Math.atan2(ry, rx);
-        // Si el dedo se pasa del borde, la base lo sigue: nunca te quedas "atascado" al girar
         if (dist > maxRadius) {
             const over = dist - maxRadius;
             input.originX += Math.cos(angle) * over; input.originY += Math.sin(angle) * over;
@@ -915,7 +937,6 @@ function updateSimulation(dt) {
     if (timeRemaining <= 0) { timeRemaining = 0; endGame('¡TIEMPO AGOTADO!'); return; }
     updateTimerUI();
 
-    // Movimiento del jugador: respuesta rápida y frenado firme (antes era muy "flotante")
     let mx = input.dx, mz = input.dy;
     if (input.keys['ArrowUp'] || input.keys['KeyW']) mz -= 1;
     if (input.keys['ArrowDown'] || input.keys['KeyS']) mz += 1;
@@ -932,9 +953,11 @@ function updateSimulation(dt) {
     playerHole.x += playerHole.vx * dt;
     playerHole.z += playerHole.vz * dt;
 
+    const nowMs = performance.now();
     holes.forEach(h => {
         if (!h.isPlayer) updateAIHole(h, dt);
         if (h.isRespawning) return;
+        if (h.rainbow) updateRainbow(h, nowMs);
         const mb = CITY_LIMIT - h.radius * 0.85;
         h.x = Math.max(-mb, Math.min(mb, h.x));
         h.z = Math.max(-mb, Math.min(mb, h.z));
@@ -947,7 +970,6 @@ function updateSimulation(dt) {
         h.group.rotation.y += dt * 1.1;
     });
 
-    // Rivales se devoran entre sí
     for (const big of holes) {
         if (big.isRespawning) continue;
         for (const small of holes) {
@@ -996,7 +1018,6 @@ function updateSimulation(dt) {
         p.leftLeg.rotation.x = sw; p.rightLeg.rotation.x = -sw; p.leftArm.rotation.x = -sw * 0.8; p.rightArm.rotation.x = sw * 0.8;
     });
 
-    // Absorción y caída
     for (let i = 0; i < edibles.length; i++) {
         const obj = edibles[i];
         if (obj.state === 'EATEN') continue;
@@ -1020,7 +1041,7 @@ function updateSimulation(dt) {
                     if (c.isMesh) { c.renderOrder = 3; c.material = applyInsideStencil(c.material.clone()); }
                 });
                 eatenObjectsCount++;
-                if (by.isPlayer) { sound.playEat(obj.tier); spawnEatParticles(pos.x, pos.z); }
+                if (by.isPlayer) { sound.playEat(obj.tier); spawnEatParticles(pos.x, pos.z, by.color); }
                 grantHoleExperience(by, obj.xp, obj.points, pos);
             } else if (nearBig) {
                 obj.wobbleTime += dt * 26;
@@ -1059,7 +1080,6 @@ function updateSimulation(dt) {
         if (sw.life <= 0) { scene.remove(sw.mesh); shockwaves.splice(i, 1); }
     }
 
-    // Cámara: sigue más pegada al agujero y un poco adelantada hacia donde te mueves
     const camH = 19.5 + playerHole.radius * 4.3, camZ = 17.5 + playerHole.radius * 3.7;
     const lookX = playerHole.x + playerHole.vx * 0.12, lookZ = playerHole.z + playerHole.vz * 0.12;
     const cl = 1 - Math.exp(-10 * dt);
@@ -1151,7 +1171,7 @@ function setupUIEvents() {
     document.querySelectorAll('.color-btn').forEach(btn => btn.addEventListener('click', () => {
         document.querySelectorAll('.color-btn').forEach(b => { b.classList.remove('border-slate-900', 'scale-110'); b.classList.add('border-white'); });
         btn.classList.remove('border-white'); btn.classList.add('border-slate-900', 'scale-110');
-        updatePlayerHoleColor(btn.dataset.color, btn.dataset.emissive);
+        updatePlayerHoleColor(btn.dataset.color, btn.dataset.emissive, btn.dataset.swirl, btn.dataset.rainbow === '1');
     }));
     $('btn-start').addEventListener('click', startNewGame);
     $('btn-play-again').addEventListener('click', startNewGame);
@@ -1182,6 +1202,7 @@ function animate(now) {
         const t = now * 0.00022;
         camera.position.set(Math.sin(t) * 28, 25, Math.cos(t) * 28);
         camera.lookAt(0, 0, 0);
+        if (playerHole && playerHole.rainbow) updateRainbow(playerHole, now);
     }
     renderer.render(scene, camera);
 }
