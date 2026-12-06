@@ -829,7 +829,9 @@ function createSportGoal(x,z,rot=0){
 /* ===================== LETRAS Y NÚMEROS 3D ===================== */
 const CITY_CHARACTERS = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789';
 const CHARACTER_COLORS = ['#ff2929','#ff7900','#ffcc00','#00bd53','#008eff','#7137ff','#e600a9','#00bfa5'];
-const CHARACTER_RADIUS = 1.25;
+const CHARACTER_RADIUS = 3.15;
+const CHARACTER_POINTS = 180;
+const CHARACTER_XP = 18;
 
 // Construye una silueta con volumen real, sin librerías ni fuentes externas.
 // Sólo se generan las caras visibles de la figura; el sistema de fusión
@@ -837,12 +839,12 @@ const CHARACTER_RADIUS = 1.25;
 function createLetterNumber(x, z, character) {
     const g = new THREE.Group();
     const c = document.createElement('canvas');
-    c.width = 64; c.height = 76;
+    c.width = 96; c.height = 112;
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff';
-    ctx.font = '900 58px Arial, sans-serif';
+    ctx.font = '900 86px Arial, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText(character, 32, 64);
+    ctx.fillText(character, 48, 92);
     const W = c.width, H = c.height;
     const pixels = ctx.getImageData(0, 0, W, H).data;
     const on = (px,py) => px>=0 && px<W && py>=0 && py<H && pixels[(py*W+px)*4+3]>=128;
@@ -851,10 +853,11 @@ function createLetterNumber(x, z, character) {
         minX=Math.min(minX,x); maxX=Math.max(maxX,x);
         minY=Math.min(minY,y); maxY=Math.max(maxY,y);
     }
-    const unit = Math.min(2.30/(maxY-minY+1), 2.12/(maxX-minX+1));
-    const centerX = (minX+maxX+1)/2, depth = .26;
+    if(maxX<0 || maxY<0) return null;
+    const unit = Math.min(5.3/(maxY-minY+1), 4.9/(maxX-minX+1));
+    const centerX = (minX+maxX+1)/2, depth = .72;
     const X = v => (v-centerX)*unit;
-    const Y = v => (maxY+1-v)*unit+.04;
+    const Y = v => (maxY+1-v)*unit+.34;
     const front=[], sides=[];
     const quad = (out,a,b,c,d) => out.push(...a,...b,...c,...a,...c,...d);
     for(let y=minY;y<=maxY;y++) {
@@ -885,11 +888,12 @@ function createLetterNumber(x, z, character) {
         geo.computeVertexNormals();
         g.add(M(geo,new THREE.MeshLambertMaterial({color:tint})));
     }
+    g.add(M(Box((maxX-minX+1)*unit+.95,.34,depth*2.9),L('#94a3b8'),0,.17,0));
     part(front,color);
     part(sides,new THREE.Color(color).multiplyScalar(.65));
     // La cámara del juego mira desde +Z: todas se mantienen legibles.
     const item=registerEdible(place(g,x,z,(Math.random()-.5)*.28),
-        CHARACTER_RADIUS,(maxY-minY+1)*unit+.04,50,5,1,'character');
+        CHARACTER_RADIUS,(maxY-minY+1)*unit+.34,CHARACTER_POINTS,CHARACTER_XP,4,'character');
     item.character=character;
     return item;
 }
@@ -906,58 +910,35 @@ function shuffleCityCharacters(a) {
 // Usa el mismo registro de ocupación de la ciudad para impedir solapamientos.
 function populateCityCharacters(add) {
     const chars=shuffleCityCharacters([...CITY_CHARACTERS]);
-    const sectors=Array.from({length:16},()=>[]);
-    const seen=new Set();
-    function candidate(x,z){
-        if(Math.abs(x)>87.5 || Math.abs(z)>87.5)return;
-        const key=x.toFixed(2)+':'+z.toFixed(2);
-        if(seen.has(key))return;seen.add(key);
-        const ix=Math.max(0,Math.min(3,Math.floor((x+90)/45)));
-        const iz=Math.max(0,Math.min(3,Math.floor((z+90)/45)));
-        sectors[iz*4+ix].push([x,z]);
-    }
-    for(const road of ROADS)for(const side of [-1,1])for(let p=-83;p<=83;p+=3.2){
-        if(ROADS.some(r=>Math.abs(p-r)<8.0))continue;
-        for(const offset of [6.75,8.5,10.25]){
-            candidate(road+side*offset,p);
-            candidate(p,road+side*offset);
+    const sectors=Array.from({length:25},()=>[]);
+    // Reserva parcelas dentro de las manzanas, fuera de calzadas y aceras.
+    for(let ix=0;ix<5;ix++)for(let iz=0;iz<5;iz++){
+        const x=BLOCKS[ix],z=BLOCKS[iz];
+        for(let dx=-11;dx<=11;dx+=2)for(let dz=-11;dz<=11;dz+=2){
+            const a=x+dx,b=z+dz;
+            if(Math.abs(a)+CHARACTER_RADIUS>89||Math.abs(b)+CHARACTER_RADIUS>89)continue;
+            if(ROADS.some(r=>Math.abs(a-r)<6.8+CHARACTER_RADIUS||Math.abs(b-r)<6.8+CHARACTER_RADIUS))continue;
+            sectors[iz*5+ix].push([a,b]);
         }
     }
     sectors.forEach(shuffleCityCharacters);
-    const order=shuffleCityCharacters([...Array(16).keys()]);
-    let index=0;
-    function tryPlace(x,z){
-        if(index>=chars.length)return false;
-        const ch=chars[index];
-        if(!add(x,z,CHARACTER_RADIUS,(a,b)=>createLetterNumber(a,b,ch),.22,true))return false;
-        index++;return true;
-    }
-    // Una pieza por sector en cada ronda para evitar concentraciones.
-    let remaining=true;
+    const order=shuffleCityCharacters([...Array(25).keys()]);
+    let index=0, remaining=true;
     while(index<chars.length && remaining){
         remaining=false;
         for(const id of order){
             const pool=sectors[id];
-            while(pool.length && index<chars.length){
+            while(pool.length&&index<chars.length){
                 remaining=true;
-                const [x,z]=pool.pop();
-                if(tryPlace(x,z))break;
+                const [x,z]=pool.pop(), ch=chars[index];
+                if(add(x,z,CHARACTER_RADIUS,(a,b)=>createLetterNumber(a,b,ch),.55,false)){
+                    index++;break;
+                }
             }
         }
     }
-    // Reserva alternativa junto al perímetro en caso de una ciudad muy densa.
-    if(index<chars.length){
-        const spare=[];
-        for(let p=-85;p<=85;p+=3.2){
-            if(ROADS.some(r=>Math.abs(p-r)<8))continue;
-            for(const edge of [-87.4,87.4])spare.push([edge,p],[p,edge]);
-        }
-        for(const [x,z] of shuffleCityCharacters(spare)){
-            if(index>=chars.length)break;
-            tryPlace(x,z);
-        }
-    }
     if(index!==chars.length)console.warn('Símbolos colocados:',index,'de',chars.length);
+    return index;
 }
 
 /* ===================== POBLAR CIUDAD ===================== */
@@ -977,6 +958,8 @@ function populateCityObjects() {
       const before=edibles.length;fn(x,z);const o=edibles[before];if(!o)return false;
       occupied.push({x,z,r:Math.max(r,o.radius)});return true;
     };
+    // Reserva las parcelas gigantes antes de generar edificios y mobiliario.
+    populateCityCharacters(add);
     const R=()=>Math.floor(Math.random()*4)*Math.PI/2;
     const small=(x,z,k)=>add(x,z,k==='table'?1.12:k==='bike'?.9:k==='barrier'||k==='statue'?1.05:k==='solar'?1.3:.6,(a,b)=>createSmallProp(a,b,k,R()));
     const tree=(x,z)=>add(x,z,2.05,createTree);
@@ -1020,6 +1003,9 @@ function populateCityObjects() {
         tree(x-wx,z);tree(x+wx,z);add(x-wx,z+wz,2.05,(a,b)=>createPlayground(a,b));
         bench(x+wx,z+wz);small(x+wx,z-wz,'table');
       }
+    }
+    for(let ix=0;ix<5;ix++)for(let iz=0;iz<5;iz++){
+      const x=BLOCKS[ix],z=BLOCKS[iz],k=DISTRICTS[iz][ix];
       // Mobiliario denso distribuido por cada manzana, sin bloquear avenidas.
       const bx=ix===0||ix===4?8.4:12.3,bz=iz===0||iz===4?8.4:12.3;
       const pool=k==='parque'||k==='plaza'||k==='deportivo'?['flower','flower','bike','table','sign','bin']:k==='industrial'?['crate','crate','barrier','sign','solar','bin']:['flower','bike','sign','bin','crate','table'];
@@ -1036,8 +1022,6 @@ function populateCityObjects() {
         if(occupied.filter(o=>Math.abs(o.x-x)<bx+1&&Math.abs(o.z-z)<bz+1).length>= (MOBILE?34:44))break;
       }
     }
-    // Objetos especiales: letras y números, antes de colocar mobiliario de acera.
-    populateCityCharacters(add);
     // Equipamiento de las cuatro avenidas y de las calles perpendiculares.
     ROADS.forEach(rx=>ROADS.forEach(rz=>{
       for(const [a,b] of [[1,1],[-1,-1]])add(rx+a*6.55,rz+b*6.55,.65,(x,z)=>createTrafficLight(x,z,a===1?0:Math.PI),.1,true);
