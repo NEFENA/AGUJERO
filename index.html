@@ -826,6 +826,140 @@ function createSportGoal(x,z,rot=0){
     for(let y=.2;y<2;y+=.3)g.add(M(Box(2.9,.027,.027),L('#b0c1c7'),0,y,-.55));
     return registerEdible(place(g,x,z,rot),1.65,2.2,47,4.7,2);
 }
+/* ===================== LETRAS Y NÚMEROS 3D ===================== */
+const CITY_CHARACTERS = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789';
+const CHARACTER_COLORS = ['#ff2929','#ff7900','#ffcc00','#00bd53','#008eff','#7137ff','#e600a9','#00bfa5'];
+const CHARACTER_RADIUS = 1.25;
+
+// Construye una silueta con volumen real, sin librerías ni fuentes externas.
+// Sólo se generan las caras visibles de la figura; el sistema de fusión
+// existente convierte cada símbolo en una sola malla de la ciudad.
+function createLetterNumber(x, z, character) {
+    const g = new THREE.Group();
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 76;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.font = '900 58px Arial, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(character, 32, 64);
+    const W = c.width, H = c.height;
+    const pixels = ctx.getImageData(0, 0, W, H).data;
+    const on = (px,py) => px>=0 && px<W && py>=0 && py<H && pixels[(py*W+px)*4+3]>=128;
+    let minX=W, maxX=-1, minY=H, maxY=-1;
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++) if(on(x,y)) {
+        minX=Math.min(minX,x); maxX=Math.max(maxX,x);
+        minY=Math.min(minY,y); maxY=Math.max(maxY,y);
+    }
+    const unit = Math.min(2.30/(maxY-minY+1), 2.12/(maxX-minX+1));
+    const centerX = (minX+maxX+1)/2, depth = .26;
+    const X = v => (v-centerX)*unit;
+    const Y = v => (maxY+1-v)*unit+.04;
+    const front=[], sides=[];
+    const quad = (out,a,b,c,d) => out.push(...a,...b,...c,...a,...c,...d);
+    for(let y=minY;y<=maxY;y++) {
+        let x=minX;
+        while(x<=maxX) {
+            if(!on(x,y)){x++;continue;}
+            const start=x;
+            while(x<=maxX && on(x,y))x++;
+            const l=X(start),r=X(x),t=Y(y),b=Y(y+1);
+            // Frente y reverso: una tira por tramo de píxeles contiguos.
+            quad(front,[l,b,depth],[r,b,depth],[r,t,depth],[l,t,depth]);
+            quad(front,[r,b,-depth],[l,b,-depth],[l,t,-depth],[r,t,-depth]);
+        }
+        for(let x=minX;x<=maxX;x++) {
+            if(!on(x,y))continue;
+            const l=X(x),r=X(x+1),t=Y(y),b=Y(y+1),f=depth,k=-depth;
+            // Sólo el contorno exterior y los huecos internos tienen paredes.
+            if(!on(x-1,y))quad(sides,[l,b,k],[l,b,f],[l,t,f],[l,t,k]);
+            if(!on(x+1,y))quad(sides,[r,b,f],[r,b,k],[r,t,k],[r,t,f]);
+            if(!on(x,y-1))quad(sides,[l,t,f],[r,t,f],[r,t,k],[l,t,k]);
+            if(!on(x,y+1))quad(sides,[l,b,k],[r,b,k],[r,b,f],[l,b,f]);
+        }
+    }
+    const color=pick(CHARACTER_COLORS);
+    function part(vertices, tint) {
+        const geo=new THREE.BufferGeometry();
+        geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+        geo.computeVertexNormals();
+        g.add(M(geo,new THREE.MeshLambertMaterial({color:tint})));
+    }
+    part(front,color);
+    part(sides,new THREE.Color(color).multiplyScalar(.65));
+    // La cámara del juego mira desde +Z: todas se mantienen legibles.
+    const item=registerEdible(place(g,x,z,(Math.random()-.5)*.28),
+        CHARACTER_RADIUS,(maxY-minY+1)*unit+.04,50,5,1,'character');
+    item.character=character;
+    return item;
+}
+
+function shuffleCityCharacters(a) {
+    for(let i=a.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [a[i],a[j]]=[a[j],a[i]];
+    }
+    return a;
+}
+
+// Reparte los 37 símbolos por sectores, cerca de avenidas y fuera de carriles.
+// Usa el mismo registro de ocupación de la ciudad para impedir solapamientos.
+function populateCityCharacters(add) {
+    const chars=shuffleCityCharacters([...CITY_CHARACTERS]);
+    const sectors=Array.from({length:16},()=>[]);
+    const seen=new Set();
+    function candidate(x,z){
+        if(Math.abs(x)>87.5 || Math.abs(z)>87.5)return;
+        const key=x.toFixed(2)+':'+z.toFixed(2);
+        if(seen.has(key))return;seen.add(key);
+        const ix=Math.max(0,Math.min(3,Math.floor((x+90)/45)));
+        const iz=Math.max(0,Math.min(3,Math.floor((z+90)/45)));
+        sectors[iz*4+ix].push([x,z]);
+    }
+    for(const road of ROADS)for(const side of [-1,1])for(let p=-83;p<=83;p+=3.2){
+        if(ROADS.some(r=>Math.abs(p-r)<8.0))continue;
+        for(const offset of [6.75,8.5,10.25]){
+            candidate(road+side*offset,p);
+            candidate(p,road+side*offset);
+        }
+    }
+    sectors.forEach(shuffleCityCharacters);
+    const order=shuffleCityCharacters([...Array(16).keys()]);
+    let index=0;
+    function tryPlace(x,z){
+        if(index>=chars.length)return false;
+        const ch=chars[index];
+        if(!add(x,z,CHARACTER_RADIUS,(a,b)=>createLetterNumber(a,b,ch),.22,true))return false;
+        index++;return true;
+    }
+    // Una pieza por sector en cada ronda para evitar concentraciones.
+    let remaining=true;
+    while(index<chars.length && remaining){
+        remaining=false;
+        for(const id of order){
+            const pool=sectors[id];
+            while(pool.length && index<chars.length){
+                remaining=true;
+                const [x,z]=pool.pop();
+                if(tryPlace(x,z))break;
+            }
+        }
+    }
+    // Reserva alternativa junto al perímetro en caso de una ciudad muy densa.
+    if(index<chars.length){
+        const spare=[];
+        for(let p=-85;p<=85;p+=3.2){
+            if(ROADS.some(r=>Math.abs(p-r)<8))continue;
+            for(const edge of [-87.4,87.4])spare.push([edge,p],[p,edge]);
+        }
+        for(const [x,z] of shuffleCityCharacters(spare)){
+            if(index>=chars.length)break;
+            tryPlace(x,z);
+        }
+    }
+    if(index!==chars.length)console.warn('Símbolos colocados:',index,'de',chars.length);
+}
+
 /* ===================== POBLAR CIUDAD ===================== */
 function populateCityObjects() {
     edibles.forEach(disposeEdible);
@@ -902,6 +1036,8 @@ function populateCityObjects() {
         if(occupied.filter(o=>Math.abs(o.x-x)<bx+1&&Math.abs(o.z-z)<bz+1).length>= (MOBILE?34:44))break;
       }
     }
+    // Objetos especiales: letras y números, antes de colocar mobiliario de acera.
+    populateCityCharacters(add);
     // Equipamiento de las cuatro avenidas y de las calles perpendiculares.
     ROADS.forEach(rx=>ROADS.forEach(rz=>{
       for(const [a,b] of [[1,1],[-1,-1]])add(rx+a*6.55,rz+b*6.55,.65,(x,z)=>createTrafficLight(x,z,a===1?0:Math.PI),.1,true);
